@@ -237,10 +237,11 @@ function buildUrgencyMap() {
   return map;
 }
 
-// A task/event due soon has no domain to score against, but a deadline
-// shouldn't wait for a recurring-habit slot to open up — so these compete
+// An event due soon has no domain to score against, but a deadline
+// shouldn't wait for a recurring-habit slot to open up — so events compete
 // on the same score scale as domains (4-7 days out) or bypass caps entirely
-// (<=3 days out), same as anchors do.
+// (today, or <=3 days out), same as anchors do. Tasks are capped instead,
+// see placeTaskBlocks().
 const TASK_CAT_MAP   = { module:'study', research:'study', project:'work', hackathon:'work', career:'work', personal:'personal' };
 const EVENT_TYPE_MAP = { exam:'study', class:'study', meeting:'work', deadline:'work', personal:'personal' };
 
@@ -257,17 +258,19 @@ function buildDeadlineCandidates() {
   // manual-add #di-pri dropdown), not tasks.priority's high/med/low.
   const normPri = p => p === 'med' ? 'medium' : (p || 'medium');
 
+  // Tasks (overdue included) are not guaranteed and don't compete in
+  // gap-fill: placeTaskBlocks() picks a capped few of them for the
+  // deep-work windows. See decisions.md 2026-11-27.
   (state.tasks || []).forEach(tk => {
     if (tk.done || !tk.due || existingSourceIds.has(String(tk.id))) return;
     const daysUntil = Math.ceil((new Date(tk.due) - new Date(t)) / 86400000);
-    if (daysUntil < 0 || daysUntil > 7) return;
+    if (daysUntil > 7) return;
     candidates.push({
       id: 'task_' + tk.id, title: tk.name,
       cat: TASK_CAT_MAP[tk.category] || 'personal',
       pri: normPri(tk.priority), time: null, endTime: null, duration: 45,
-      note: tk.note || `Due ${tk.due}`,
-      guaranteed: daysUntil <= 3,
-      score: (tk.priority === 'high' ? 80 : tk.priority === 'low' ? 30 : 50) + Math.max(0, 7 - daysUntil) * 5,
+      note: tk.note || (daysUntil < 0 ? `Overdue — was due ${tk.due}` : `Due ${tk.due}`),
+      due: tk.due, overdue: daysUntil < 0,
       sourceType: 'task', sourceId: tk.id,
     });
   });
@@ -386,6 +389,74 @@ function resolveModuleReadingTargets(limit = 3) {
   return targets;
 }
 
+// ── Task blocks ──
+// Untimed tasks get at most TASK_BLOCK_CAP blocks a day (one more if deep-work
+// time is still free after that), placed only inside the user's
+// scheduleBlocks deep-work windows. The rest stay in the Tasks tab.
+const TASK_BLOCK_CAP = 3, TASK_BLOCK_CAP_IF_ROOM = 4;
+const TASK_PRI_RANK = { high: 0, medium: 1, low: 2 };
+
+// Overdue first, then priority, then earliest due date.
+function rankTaskCandidates(cands) {
+  return cands.slice().sort((a, b) =>
+    (Number(b.overdue) - Number(a.overdue)) ||
+    ((TASK_PRI_RANK[a.pri] ?? 1) - (TASK_PRI_RANK[b.pri] ?? 1)) ||
+    String(a.due).localeCompare(String(b.due)));
+}
+
+// Free intervals inside each deep-work block, in daySortKey minutes. A deep
+// block runs until the next schedule block starts (2h if it's the last one).
+function deepWorkFreeIntervals(timedBlocks) {
+  const blocks = (scheduleBlocks || []).filter(b => b.time)
+    .slice().sort((a, b) => daySortKey(a.time) - daySortKey(b.time));
+  const busy = timedBlocks.filter(d => d.time).map(d => {
+    const s = daySortKey(d.time);
+    let e = d.endTime ? daySortKey(d.endTime) : s;
+    if (e < s) e += 1440;
+    return [s, e];
+  }).sort((a, b) => a[0] - b[0]);
+
+  const free = [];
+  blocks.forEach((b, i) => {
+    if (b.type !== 'deep') return;
+    const start = daySortKey(b.time);
+    const end = blocks[i + 1] ? daySortKey(blocks[i + 1].time) : start + 120;
+    let cursor = start;
+    for (const [s, e] of busy) {
+      if (e <= cursor || s >= end) continue;
+      if (s > cursor) free.push({ start: cursor, end: Math.min(s, end) });
+      cursor = Math.max(cursor, e);
+    }
+    if (end > cursor) free.push({ start: cursor, end });
+  });
+  return free;
+}
+
+// Returns the task blocks to add. `alreadyPlanned` counts task rows already
+// in today's plan, so regenerating can't push the day past the cap.
+function placeTaskBlocks(taskCands, selected, alreadyPlanned = 0) {
+  const ranked = rankTaskCandidates(taskCands);
+  const intervals = deepWorkFreeIntervals(selected);
+  const placed = [];
+  // No deep-work blocks at all (schedule edited down): show the top few as
+  // untimed reminders rather than hiding every deadline.
+  if (!(scheduleBlocks || []).some(b => b.type === 'deep')) {
+    return ranked.slice(0, Math.max(0, TASK_BLOCK_CAP - alreadyPlanned));
+  }
+  for (const c of ranked) {
+    const count = alreadyPlanned + placed.length;
+    if (count >= TASK_BLOCK_CAP_IF_ROOM) break;
+    const dur = c.duration || 45;
+    const slot = intervals.find(iv => iv.end - iv.start >= dur);
+    // Below the cap a task that doesn't fit is skipped for a lower-ranked
+    // one that does; the extra 4th block only goes in if there's room.
+    if (!slot) { if (count >= TASK_BLOCK_CAP) break; continue; }
+    placed.push({ ...c, time: minutesToTime(slot.start), endTime: minutesToTime(slot.start + dur) });
+    slot.start += dur;
+  }
+  return placed;
+}
+
 function generateDailyPlan(lastDoneMap, urgencyMap, deadlineCandidates) {
   const MAX_STUDY = 3, MAX_WORK = 3;
   const allDomains = activeDomains().map(d => ({
@@ -398,18 +469,20 @@ function generateDailyPlan(lastDoneMap, urgencyMap, deadlineCandidates) {
   const fixedDomains = allDomains.filter(d => d.time);
   const flexDomains  = allDomains.filter(d => !d.time);
 
-  const guaranteed = (deadlineCandidates || []).filter(c => c.guaranteed);
-  const competing  = (deadlineCandidates || []).filter(c => !c.guaranteed);
-  // Untimed deadline candidates (a task due in 5 days, a heads-up for an
-  // exam next week) have nowhere fixed to go either — they compete for
+  const isTask = c => c.sourceType === 'task';
+  const taskCands  = (deadlineCandidates || []).filter(isTask);
+  const guaranteed = (deadlineCandidates || []).filter(c => !isTask(c) && c.guaranteed);
+  const competing  = (deadlineCandidates || []).filter(c => !isTask(c) && !c.guaranteed);
+  // Untimed deadline candidates (a heads-up for an exam or deadline next
+  // week; tasks are handled by placeTaskBlocks) have nowhere fixed to go either — they compete for
   // gaps the same way flexible domains do, instead of floating in the
   // list with no time at all.
   const flexPool = [...flexDomains, ...competing].sort((a, b) => b.score - a.score);
   const scored = fixedDomains.sort((a, b) => b.score - a.score);
 
   // A guaranteed item already carrying a real time (an event actually
-  // happening today) keeps it as-is. One with no time (a task due soon, an
-  // upcoming exam/deadline heads-up) still bypasses every cap below, same
+  // happening today) keeps it as-is. One with no time (an upcoming
+  // exam/deadline heads-up) still bypasses every cap below, same
   // reasoning as anchors — a due date doesn't care how many study blocks
   // are already scheduled — but it also gets first claim on gap-fill space
   // below, same as everything else that lands in today's plan, instead of
@@ -453,6 +526,11 @@ function generateDailyPlan(lastDoneMap, urgencyMap, deadlineCandidates) {
     const l = scored.find(d => d.cat === 'leisure' && !selected.find(s => s.id === d.id));
     if (l) selected.push(l);
   }
+
+  // Task blocks claim deep-work time before gap-fill sees it.
+  const plannedTaskRows = (state.dailyTasks || [])
+    .filter(dt => dt.date === today() && dt.source_type === 'task').length;
+  placeTaskBlocks(taskCands, selected, plannedTaskRows).forEach(d => selected.push(d));
 
   // Gap-fill: pack each free window with as many candidates as fit, one
   // after another (each sized to its own duration, never stretched). No

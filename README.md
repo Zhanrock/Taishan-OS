@@ -2,7 +2,7 @@
 
 > *Your personal operating system. Cloud-synced. Algorithm-driven. Built for a life with too much going on.*
 
-**v2.9.34** · [Live →](https://zhanrock.github.io/Taishan-OS/)
+**v2.9.35** · [Live →](https://zhanrock.github.io/Taishan-OS/)
 
 ---
 
@@ -353,6 +353,7 @@ create policy "Users own their data" on finance_sync_state for all using (auth.u
 
 | Version | What changed |
 |---|---|
+| v2.9.35 | Day generator caps task blocks: at most 3 untimed tasks a day (a 4th if deep-work time is still free), ranked overdue first, then priority, then due date, and placed only inside the `deep` blocks of the Schedule tab. The rest stay in the Tasks tab. Overdue tasks are now eligible (they were dropped before). Today's timed events stay guaranteed. |
 | v2.9.34 | Calendar month grid overflowed to the right: `repeat(7, 1fr)` columns grew to fit the longest no-wrap event label, so one weekday column ballooned and Saturday was pushed off-screen. Columns are now `minmax(0, 1fr)` (equal width always) and cells/labels have `min-width: 0` so long event names truncate with an ellipsis instead. |
 | v2.9.33 | Tasks can be marked failed: an overdue task shows a FAIL button, which closes it (`done=true, failed=true`) and moves it into a collapsible Failed archive under All Tasks, with a restore button to reopen it. Manual rather than automatic, so extending a deadline stays an option. New column: `tasks.failed boolean default false`. |
 | v2.9.32 | Finance Sync's `sync` job now runs only in the public repo (`if: github.repository == 'Zhanrock/Taishan-OS'`) -- `Taishan-OS-dev` has no Actions secrets, so every scheduled run there failed; tests still run in both. Workflow actions bumped off Node 20 ahead of its retirement: `actions/checkout@v5`, `actions/setup-python@v6`. |
