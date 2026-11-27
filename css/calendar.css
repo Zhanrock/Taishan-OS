@@ -3,18 +3,18 @@
 .cal-nav-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--mono); font-size: 14px; width: 34px; height: 34px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: border-color 0.2s; }
 .cal-nav-btn:hover { border-color: var(--accent); }
 .cal-month { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; min-width: 180px; text-align: center; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 24px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; gap: 4px; margin-bottom: 24px; }
 .cal-dow { font-family: var(--mono); font-size: 9px; color: var(--muted); text-align: center; padding: 6px 0; letter-spacing: 0.1em; }
-.cal-cell { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; min-height: 64px; padding: 6px; cursor: pointer; transition: border-color 0.2s, background 0.2s; position: relative; }
+.cal-cell { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; min-height: 64px; min-width: 0; overflow: hidden; padding: 6px; cursor: pointer; transition: border-color 0.2s, background 0.2s; position: relative; }
 .cal-cell:hover { border-color: var(--accent); background: rgba(124,106,255,0.06); }
 .cal-cell.today { border-color: var(--accent); background: rgba(124,106,255,0.1); }
 .cal-cell.other-month { opacity: 0.3; }
 .cal-cell.selected { border-color: var(--accent3); background: rgba(106,255,212,0.08); }
 .cal-cell-num { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .cal-cell.today .cal-cell-num { color: var(--accent); font-weight: 700; }
-.cal-event-dot { display: flex; align-items: center; gap: 3px; margin-top: 3px; }
+.cal-event-dot { display: flex; align-items: center; gap: 3px; margin-top: 3px; min-width: 0; }
 .cal-event-pip { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-.cal-event-label { font-size: 9px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-family: var(--mono); line-height: 1.2; }
+.cal-event-label { min-width: 0; font-size: 9px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-family: var(--mono); line-height: 1.2; }
 .cal-day-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 24px; }
 .cal-day-title { font-size: 15px; font-weight: 700; margin-bottom: 14px; }
 .cal-day-title span { color: var(--muted); font-size: 12px; font-weight: 400; font-family: var(--mono); margin-left: 8px; }
