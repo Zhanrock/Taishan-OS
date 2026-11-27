@@ -2,7 +2,7 @@
 
 > *Your personal operating system. Cloud-synced. Algorithm-driven. Built for a life with too much going on.*
 
-**v2.9.36** · [Live →](https://zhanrock.github.io/Taishan-OS/)
+**v2.9.37** · [Live →](https://zhanrock.github.io/Taishan-OS/)
 
 ---
 
@@ -207,9 +207,35 @@ create table tasks (
   created_at timestamptz default now(),
   failed boolean default false, -- set together with done=true: a failed task is
                                 -- closed, so every "!done = pending" filter skips it
-  completed_at timestamptz,     -- set when ticked done, cleared when reopened
-  failed_at timestamptz         -- set when failed, cleared when restored
+  completed_at timestamptz,     -- stamped by the trigger below on done, cleared on reopen
+  failed_at timestamptz         -- stamped by the trigger below on fail, cleared on restore
 );
+
+-- Stamps completed_at / failed_at on every UPDATE, so writes that only flip
+-- done/failed (app or raw SQL) still record when a task closed. An explicit
+-- stamp in the same update is kept. A failed task never carries completed_at.
+create or replace function public.tasks_stamp_close_times()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if coalesce(new.failed, false) and not coalesce(old.failed, false) then
+    new.failed_at := coalesce(new.failed_at, now());
+    new.completed_at := null;
+  elsif not coalesce(new.failed, false) and coalesce(old.failed, false) then
+    new.failed_at := null;
+  end if;
+  if coalesce(new.done, false) and not coalesce(old.done, false) then
+    if not coalesce(new.failed, false) then
+      new.completed_at := coalesce(new.completed_at, now());
+    end if;
+  elsif not coalesce(new.done, false) and coalesce(old.done, false) then
+    new.completed_at := null;
+  end if;
+  return new;
+end;
+$$;
+create trigger tasks_stamp_close_times
+  before update on public.tasks
+  for each row execute function public.tasks_stamp_close_times();
 
 create table events (
   id uuid primary key default gen_random_uuid(),
@@ -356,6 +382,7 @@ create policy "Users own their data" on finance_sync_state for all using (auth.u
 
 | Version | What changed |
 |---|---|
+| v2.9.37 | `BEFORE UPDATE` trigger `tasks_stamp_close_times` on `tasks`: `done` false→true stamps `completed_at` (if null, and not when the task is being failed), true→false clears it; `failed` false→true stamps `failed_at` and clears `completed_at`, true→false clears `failed_at`. Writes that only flip the booleans, including raw SQL from outside the app, can no longer skip the stamps. No app code change. |
 | v2.9.36 | Tasks tab: a summary panel (this week's done / failed / overdue / due-next-7 counts, 8-week completion rate, open tasks by category, the 5 oldest overdue with done / FAIL / +1 week actions), also shown at the top of Weekly Review. Filter chips that combine: time range (overdue, today, this week, next 7 days, this month, this semester, custom), category, priority, status, remembered per user. Semester dates are a per-user setting (`habits` row `semesters`). New columns `tasks.completed_at` and `tasks.failed_at`, set on tick/fail and cleared on reopen. Task names and notes are now HTML-escaped. Day generator: task ranking is now priority, then overdue, then due date, and blocks spread across deep windows, with a 4th only when a deep window would otherwise get none. |
 | v2.9.35 | Day generator caps task blocks: at most 3 untimed tasks a day (a 4th if deep-work time is still free), ranked overdue first, then priority, then due date, and placed only inside the `deep` blocks of the Schedule tab. The rest stay in the Tasks tab. Overdue tasks are now eligible (they were dropped before). Today's timed events stay guaranteed. |
 | v2.9.34 | Calendar month grid overflowed to the right: `repeat(7, 1fr)` columns grew to fit the longest no-wrap event label, so one weekday column ballooned and Saturday was pushed off-screen. Columns are now `minmax(0, 1fr)` (equal width always) and cells/labels have `min-width: 0` so long event names truncate with an ellipsis instead. |
