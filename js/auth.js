@@ -33,5 +33,5 @@ function purgeLegacyLocalStorage(userId) {
     // Also clean up guest key if it exists
     'taishan_domains_guest',
   ];
-  legacyKeys.forEach(k => localStorage.removeItem(k));
+  legacyKeys.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
 }

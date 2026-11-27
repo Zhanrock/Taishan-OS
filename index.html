@@ -60,7 +60,7 @@
 <div class="app" id="main-app">
   <div class="header">
     <div class="header-left">
-      <div class="logo">&#9654; TAISHAN OS v2.9.35 CLOUD</div>
+      <div class="logo">&#9654; TAISHAN OS v2.9.36 CLOUD</div>
       <div class="greeting">Good <span id="timeGreet">morning</span>, <span id="userName">there</span></div>
       <div class="date-line" id="dateDisplay">&#8212;</div>
       <div class="sync-label"><span class="sync-dot" id="syncDot"></span><span id="syncLabel">&#8212;</span></div>
@@ -140,10 +140,12 @@
       </div>
       <div class="form-actions"><button class="btn-cancel" onclick="cancelTaskForm()">Cancel</button><button class="btn-save" onclick="saveTask()">SAVE TASK</button></div>
     </div>
+    <div class="tsum" id="taskSummary"></div>
     <div class="small-section-label">&#128204; Today's Priority</div>
     <div class="task-list" id="pinnedTask"></div>
     <div class="sep"></div>
     <div class="small-section-label">&#128203; All Tasks</div>
+    <div class="tf-bar" id="taskFilterBar"></div>
     <div class="task-list" id="taskList"><div class="empty-state"><div>&#10022;</div>No tasks yet. Add one above.</div></div>
     <details class="task-archive" id="failedArchive" style="display:none">
       <summary class="small-section-label">&#10007; Failed <span id="failedCount"></span></summary>
@@ -351,6 +353,7 @@
   <!-- REVIEW -->
   <div class="panel" id="panel-review">
     <div class="section-header"><div class="section-title">Weekly Review <span>Sunday ritual</span></div></div>
+    <div class="tsum" id="reviewTaskSummary"></div>
     <div class="review-box"><div class="review-q">1. What is my ONE priority task for next week?</div><textarea class="review-input" id="r1" placeholder="Be specific &#8212; one deliverable, not a category..."></textarea></div>
     <div class="review-box"><div class="review-q">2. What kept tripping me up last week?</div><textarea class="review-input" id="r2" placeholder="Be honest. Phone? Late nights? Unclear priorities?"></textarea></div>
     <div class="review-box"><div class="review-q">3. What ONE thing will I change this coming week?</div><textarea class="review-input" id="r3" placeholder="One change only. Small and specific."></textarea></div>
@@ -519,6 +522,7 @@
 <script src="js/data.js"></script>
 <script src="js/streaks.js"></script>
 <script src="js/tasks.js"></script>
+<script src="js/tasks-view.js"></script>
 <script src="js/daily.js"></script>
 <script src="js/domains.js"></script>
 <script src="js/calendar.js"></script>

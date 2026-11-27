@@ -2,7 +2,7 @@
 
 > *Your personal operating system. Cloud-synced. Algorithm-driven. Built for a life with too much going on.*
 
-**v2.9.35** · [Live →](https://zhanrock.github.io/Taishan-OS/)
+**v2.9.36** · [Live →](https://zhanrock.github.io/Taishan-OS/)
 
 ---
 
@@ -164,6 +164,7 @@ taishan-os/
     ├── data.js         # loadAllData(), Supabase fetches, realtime subscriptions
     ├── streaks.js      # Streak logic, phase system, integrity score, week grid
     ├── tasks.js        # Task CRUD, pinned task, countdown render
+    ├── tasks-view.js   # Task filter chips, weekly summary panel, semester dates
     ├── daily.js        # Day Generator algorithm, domain manager, daily CRUD
     ├── domains.js      # Domain Library: generic block renderer/editor for
     │                   # every domain's detail page (links, notes, checklists,
@@ -204,8 +205,10 @@ create table tasks (
   priority text default 'med', note text default '',
   done boolean default false, created_on text,
   created_at timestamptz default now(),
-  failed boolean default false -- set together with done=true: a failed task is
+  failed boolean default false, -- set together with done=true: a failed task is
                                 -- closed, so every "!done = pending" filter skips it
+  completed_at timestamptz,     -- set when ticked done, cleared when reopened
+  failed_at timestamptz         -- set when failed, cleared when restored
 );
 
 create table events (
@@ -353,6 +356,7 @@ create policy "Users own their data" on finance_sync_state for all using (auth.u
 
 | Version | What changed |
 |---|---|
+| v2.9.36 | Tasks tab: a summary panel (this week's done / failed / overdue / due-next-7 counts, 8-week completion rate, open tasks by category, the 5 oldest overdue with done / FAIL / +1 week actions), also shown at the top of Weekly Review. Filter chips that combine: time range (overdue, today, this week, next 7 days, this month, this semester, custom), category, priority, status, remembered per user. Semester dates are a per-user setting (`habits` row `semesters`). New columns `tasks.completed_at` and `tasks.failed_at`, set on tick/fail and cleared on reopen. Task names and notes are now HTML-escaped. Day generator: task ranking is now priority, then overdue, then due date, and blocks spread across deep windows, with a 4th only when a deep window would otherwise get none. |
 | v2.9.35 | Day generator caps task blocks: at most 3 untimed tasks a day (a 4th if deep-work time is still free), ranked overdue first, then priority, then due date, and placed only inside the `deep` blocks of the Schedule tab. The rest stay in the Tasks tab. Overdue tasks are now eligible (they were dropped before). Today's timed events stay guaranteed. |
 | v2.9.34 | Calendar month grid overflowed to the right: `repeat(7, 1fr)` columns grew to fit the longest no-wrap event label, so one weekday column ballooned and Saturday was pushed off-screen. Columns are now `minmax(0, 1fr)` (equal width always) and cells/labels have `min-width: 0` so long event names truncate with an ellipsis instead. |
 | v2.9.33 | Tasks can be marked failed: an overdue task shows a FAIL button, which closes it (`done=true, failed=true`) and moves it into a collapsible Failed archive under All Tasks, with a restore button to reopen it. Manual rather than automatic, so extending a deadline stays an option. New column: `tasks.failed boolean default false`. |

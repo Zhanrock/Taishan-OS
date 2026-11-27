@@ -6,8 +6,16 @@ function renderTasks() {
   document.getElementById('taskCount').textContent = pending + ' pending';
   const hp = tasks.filter(t => !t.done && t.priority==='high')[0] || tasks.filter(t => !t.done)[0];
   document.getElementById('pinnedTask').innerHTML = hp ? taskHTML(hp) : '<div class="empty-state"><div>\u2713</div>No pending tasks!</div>';
-  const failed = tasks.filter(t => t.failed);
-  const sorted = tasks.filter(t => !t.failed).sort((a,b) => {
+  if (!taskFilters || taskFiltersUser !== (currentUser && currentUser.id)) loadTaskFilters();
+  renderTaskSummary('taskSummary');
+  renderTaskSummary('reviewTaskSummary');
+  renderTaskFilterBar();
+  // With a status filter set, failed tasks show in the main list like any
+  // other match and the separate Failed archive is hidden.
+  const statusFiltered = taskFilters.statuses.length > 0;
+  const shown = tasks.filter(taskMatchesFilters);
+  const failed = statusFiltered ? [] : shown.filter(t => t.failed);
+  const sorted = shown.filter(t => statusFiltered || !t.failed).sort((a,b) => {
     if (a.done!==b.done) return a.done?1:-1;
     if ((a.due||'z')!==(b.due||'z')) return (a.due||'z')<(b.due||'z')?-1:1;
     const po={high:0,med:1,low:2};
@@ -15,7 +23,9 @@ function renderTasks() {
   });
   document.getElementById('taskList').innerHTML = sorted.length
     ? sorted.map(taskHTML).join('')
-    : '<div class="empty-state"><div>\u2736</div>No tasks yet. Add one above.</div>';
+    : taskFiltersActive()
+      ? '<div class="empty-state"><div>\u2736</div>No tasks match these filters.</div>'
+      : '<div class="empty-state"><div>\u2736</div>No tasks yet. Add one above.</div>';
   document.getElementById('failedArchive').style.display = failed.length ? '' : 'none';
   document.getElementById('failedCount').textContent = '(' + failed.length + ')';
   document.getElementById('failedList').innerHTML = failed.map(taskHTML).join('');
@@ -41,11 +51,11 @@ function taskHTML(t) {
   return `<div class="task-item ${t.failed?'failed':t.done?'done':''}" id="task-${t.id}">
     ${check}
     <div class="task-body">
-      <div class="task-name">${t.name}</div>
+      <div class="task-name">${taskEsc(t.name)}</div>
       <div class="task-meta">
-        <span class="tag tag-${t.category}">${t.category}</span>
+        <span class="tag tag-${taskEsc(t.category)}">${taskEsc(t.category)}</span>
         ${dueStr}
-        ${t.note?`<span style="font-size:10px;color:var(--muted);font-family:var(--mono);word-break:break-all">${t.note}</span>`:''}
+        ${t.note?`<span style="font-size:10px;color:var(--muted);font-family:var(--mono);word-break:break-all">${taskEsc(t.note)}</span>`:''}
       </div>
     </div>
     <div class="task-actions">
@@ -126,7 +136,7 @@ async function submitEditTask() {
   };
   if (!updates.name) { notify('\u26A0 Error','Task name required','var(--accent2)'); return; }
   setSyncStatus('syncing');
-  await db.from('tasks').update(updates).eq('id', editingTaskId);
+  await db.from('tasks').update(updates).eq('id', editingTaskId).eq('user_id', currentUser.id);
   const t = state.tasks.find(x => x.id === editingTaskId);
   if (t) Object.assign(t, updates);
   setSyncStatus('synced');
@@ -167,10 +177,13 @@ async function saveTask() {
 
 async function toggleTask(id, currentDone) {
   setSyncStatus('syncing');
-  const {error} = await db.from('tasks').update({done:!currentDone}).eq('id',id);
+  // completed_at is stamped on tick and cleared on reopen, so "done this
+  // week" can be counted. Rows ticked before it existed stay null.
+  const completed_at = currentDone ? null : new Date().toISOString();
+  const {error} = await db.from('tasks').update({done:!currentDone, completed_at}).eq('id',id).eq('user_id', currentUser.id);
   if (error) { setSyncStatus('error'); return; }
   const t = state.tasks.find(x => x.id===id);
-  if (t) { t.done = !currentDone; if (!currentDone) notify('\u2713 Completed!', t.name, 'var(--success)'); }
+  if (t) { t.done = !currentDone; t.completedAt = completed_at; if (!currentDone) notify('\u2713 Completed!', t.name, 'var(--success)'); }
   setSyncStatus('synced');
   if (editingTaskId === id) _removeTaskEditForm();
   renderTasks();
@@ -181,10 +194,12 @@ async function toggleTask(id, currentDone) {
 // "!done = pending" filter elsewhere (calendar, daily planner, schedule) skips it.
 async function setTaskFailed(id, failed) {
   setSyncStatus('syncing');
-  const {error} = await db.from('tasks').update({done:failed, failed}).eq('id',id);
+  // Failing stamps failed_at; restoring reopens the task, so both stamps clear.
+  const failed_at = failed ? new Date().toISOString() : null;
+  const {error} = await db.from('tasks').update({done:failed, failed, failed_at, completed_at:null}).eq('id',id).eq('user_id', currentUser.id);
   if (error) { setSyncStatus('error'); return; }
   const t = state.tasks.find(x => x.id===id);
-  if (t) { t.done = failed; t.failed = failed; }
+  if (t) { t.done = failed; t.failed = failed; t.failedAt = failed_at; t.completedAt = null; }
   setSyncStatus('synced');
   if (editingTaskId === id) _removeTaskEditForm();
   if (t) notify(failed ? '✕ Marked Failed' : '↺ Restored', t.name, failed ? 'var(--accent2)' : 'var(--accent)');
@@ -195,7 +210,7 @@ function restoreTask(id) { return setTaskFailed(id, false); }
 
 async function deleteTask(id) {
   setSyncStatus('syncing');
-  await db.from('tasks').delete().eq('id',id);
+  await db.from('tasks').delete().eq('id',id).eq('user_id', currentUser.id);
   state.tasks = state.tasks.filter(x => x.id!==id);
   setSyncStatus('synced');
   if (editingTaskId === id) _removeTaskEditForm();

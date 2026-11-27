@@ -5,6 +5,7 @@ async function loadAllData() {
     const uid = currentUser.id;
     const { data: habits } = await db.from('habits').select('*').eq('user_id', uid);
     if (habits) {
+      semesters = []; // reset so a previous login's dates never carry over
       // nightProtocolItems must load before nightChecks below, since the nightChecks
       // reset builds its keys from the (possibly custom) item list.
       const npRow = habits.find(row => row.habit_id === 'nightProtocolItems');
@@ -19,6 +20,7 @@ async function loadAllData() {
         if (row.habit_id === 'scheduleBlocks') { loadScheduleBlocksFromRow(row); }
         if (row.habit_id === 'financeCustomCategories') { loadFinanceCustomCategoriesFromRow(row); }
         if (row.habit_id === 'sleepHistory') { loadSleepHistoryFromRow(row); }
+        if (row.habit_id === 'semesters') { loadSemestersFromRow(row); }
         if (row.habit_id === 'sleepLog') {
           try {
             const sl = JSON.parse(row.last_checked);
@@ -31,7 +33,7 @@ async function loadAllData() {
       });
     }
     const { data: tasks } = await db.from('tasks').select('*').eq('user_id', uid).order('created_at', { ascending: false });
-    state.tasks = (tasks || []).map(t => ({ id:t.id, name:t.name, category:t.category||'personal', due:t.due||'', priority:t.priority||'med', note:t.note||'', done:t.done||false, failed:t.failed||false, createdOn:t.created_on||today() }));
+    state.tasks = (tasks || []).map(t => ({ id:t.id, name:t.name, category:t.category||'personal', due:t.due||'', priority:t.priority||'med', note:t.note||'', done:t.done||false, failed:t.failed||false, completedAt:t.completed_at||null, failedAt:t.failed_at||null, createdOn:t.created_on||today() }));
     if (state.tasks.length === 0) await seedDefaultTasks();
     const { data: reviews } = await db.from('reviews').select('*').eq('user_id', uid).order('date', { ascending: false });
     state.reviews = reviews || [];

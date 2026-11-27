@@ -390,17 +390,18 @@ function resolveModuleReadingTargets(limit = 3) {
 }
 
 // ── Task blocks ──
-// Untimed tasks get at most TASK_BLOCK_CAP blocks a day (one more if deep-work
-// time is still free after that), placed only inside the user's
-// scheduleBlocks deep-work windows. The rest stay in the Tasks tab.
-const TASK_BLOCK_CAP = 3, TASK_BLOCK_CAP_IF_ROOM = 4;
+// Untimed tasks get at most TASK_BLOCK_CAP blocks a day, placed only inside
+// the user's scheduleBlocks deep-work windows and spread across them. A 4th
+// goes in only if some deep window would otherwise get no task at all. The
+// rest stay in the Tasks tab.
+const TASK_BLOCK_CAP = 3, TASK_BLOCK_CAP_IF_EMPTY_WINDOW = 4;
 const TASK_PRI_RANK = { high: 0, medium: 1, low: 2 };
 
-// Overdue first, then priority, then earliest due date.
+// Priority, then overdue, then earliest due date.
 function rankTaskCandidates(cands) {
   return cands.slice().sort((a, b) =>
-    (Number(b.overdue) - Number(a.overdue)) ||
     ((TASK_PRI_RANK[a.pri] ?? 1) - (TASK_PRI_RANK[b.pri] ?? 1)) ||
+    (Number(b.overdue) - Number(a.overdue)) ||
     String(a.due).localeCompare(String(b.due)));
 }
 
@@ -424,12 +425,19 @@ function deepWorkFreeIntervals(timedBlocks) {
     let cursor = start;
     for (const [s, e] of busy) {
       if (e <= cursor || s >= end) continue;
-      if (s > cursor) free.push({ start: cursor, end: Math.min(s, end) });
+      if (s > cursor) free.push({ start: cursor, end: Math.min(s, end), win: i });
       cursor = Math.max(cursor, e);
     }
-    if (end > cursor) free.push({ start: cursor, end });
+    if (end > cursor) free.push({ start: cursor, end, win: i });
   });
   return free;
+}
+
+// Free interval that fits `dur`, in the window holding the fewest task
+// blocks so far (earliest first on a tie).
+function pickTaskSlot(intervals, perWindow, dur) {
+  return intervals.filter(iv => iv.end - iv.start >= dur)
+    .sort((a, b) => ((perWindow[a.win] || 0) - (perWindow[b.win] || 0)) || (a.start - b.start))[0];
 }
 
 // Returns the task blocks to add. `alreadyPlanned` counts task rows already
@@ -443,15 +451,17 @@ function placeTaskBlocks(taskCands, selected, alreadyPlanned = 0) {
   if (!(scheduleBlocks || []).some(b => b.type === 'deep')) {
     return ranked.slice(0, Math.max(0, TASK_BLOCK_CAP - alreadyPlanned));
   }
+  const perWindow = {}; // task blocks placed so far, by deep window
   for (const c of ranked) {
     const count = alreadyPlanned + placed.length;
-    if (count >= TASK_BLOCK_CAP_IF_ROOM) break;
+    if (count >= TASK_BLOCK_CAP_IF_EMPTY_WINDOW) break;
     const dur = c.duration || 45;
-    const slot = intervals.find(iv => iv.end - iv.start >= dur);
-    // Below the cap a task that doesn't fit is skipped for a lower-ranked
-    // one that does; the extra 4th block only goes in if there's room.
-    if (!slot) { if (count >= TASK_BLOCK_CAP) break; continue; }
+    const slot = pickTaskSlot(intervals, perWindow, dur);
+    // The 4th block is only for a deep window that has no task yet.
+    if (count >= TASK_BLOCK_CAP && slot && (perWindow[slot.win] || 0) > 0) break;
+    if (!slot) continue;
     placed.push({ ...c, time: minutesToTime(slot.start), endTime: minutesToTime(slot.start + dur) });
+    perWindow[slot.win] = (perWindow[slot.win] || 0) + 1;
     slot.start += dur;
   }
   return placed;
@@ -972,9 +982,10 @@ async function toggleDaily(id, currentDone) {
 // column), so completing one only flips the daily_tasks row, same as a
 // manually-added item.
 async function markSourceTaskDone(taskId) {
-  await db.from('tasks').update({ done: true }).eq('id', taskId);
+  const completed_at = new Date().toISOString();
+  await db.from('tasks').update({ done: true, completed_at }).eq('id', taskId).eq('user_id', currentUser.id);
   const task = (state.tasks || []).find(x => x.id === taskId);
-  if (task) task.done = true;
+  if (task) { task.done = true; task.completedAt = completed_at; }
   if (typeof renderTasks === 'function') renderTasks();
 }
 
