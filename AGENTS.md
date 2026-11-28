@@ -24,8 +24,14 @@ in order from `index.html`; there are no modules or imports.
 - **Bump the version.** README.md's header version and Version History
   table, AND the in-app header in `index.html` (`.logo` div), together, in
   the same commit. All three drift independently if only some are touched.
-- **Remotes: `origin` is public, `dev` is private.** Experiment branches are
-  pushed only to `dev`; only `main` goes to `origin` (Pages deploys from it).
+- **Branches go to the private repo; only `main` goes public.** Experiment
+  branches are pushed only to `Zhanrock/Taishan-OS-dev`; only `main` goes to
+  `Zhanrock/Taishan-OS` (public, Pages deploys from it). Locally that is one
+  clone with remotes `origin` (public) and `dev` (private). In cloud sessions,
+  where both repos are cloned with `origin` set to each, work and commit in
+  the `Taishan-OS-dev` checkout and push branches to its `origin`; never push
+  a branch from the `Taishan-OS` checkout. To ship, add the public repo as
+  remote `public` there and fast-forward `main` on both `origin` and `public`.
   Never add `Taishan-OS-private` as a remote — its history is unscrubbed.
 
 ## Maintaining this file
