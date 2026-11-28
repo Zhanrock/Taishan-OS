@@ -409,8 +409,8 @@ function rankTaskCandidates(cands) {
 // Free intervals inside each deep-work block, in daySortKey minutes. A deep
 // block runs until the next schedule block starts (2h if it's the last one).
 function deepWorkFreeIntervals(timedBlocks) {
-  const blocks = (scheduleBlocks || []).filter(b => b.time)
-    .slice().sort((a, b) => daySortKey(a.time) - daySortKey(b.time));
+  const blocks = resolvedScheduleBlocks().filter(b => b.time)
+    .sort((a, b) => daySortKey(a.time) - daySortKey(b.time));
   const busy = timedBlocks.filter(d => d.time).map(d => {
     const s = daySortKey(d.time);
     let e = d.endTime ? daySortKey(d.endTime) : s;

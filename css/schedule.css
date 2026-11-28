@@ -72,3 +72,4 @@
   .sched-btn { font-size: 10px; padding: 6px 10px; }
   .focus-timer-count { font-size: 36px; }
 }
+.sched-follows { margin-left: 8px; font-family: var(--mono); font-size: 9px; font-weight: 400; letter-spacing: 0.05em; color: var(--accent3); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }

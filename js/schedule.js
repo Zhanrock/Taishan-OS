@@ -40,6 +40,36 @@ function sortScheduleBlocks() {
   scheduleBlocks.sort((a, b) => scheduleSortKey(a.time) - scheduleSortKey(b.time));
 }
 
+// ── BLOCKS THAT FOLLOW THE WAKE TARGET ──
+// A block may carry `follows: 'wake' | 'lightsOut'` and `offset` (minutes).
+// With a wakeTarget row, its time becomes that day's wake target (or that
+// night's lights-out) plus the offset; with `notBefore`, never earlier than
+// its own stored time. Its stored `time` is kept as the base, which is what
+// shows when there is no wake target. Everything else stays a fixed clock time.
+function resolveScheduleBlock(b, date) {
+  if (!b.follows || !(state.wakeTarget || []).length) return b;
+  const nextDay = (() => { const d = new Date(date + 'T00:00:00'); d.setDate(d.getDate() + 1); return d.toLocaleDateString('en-CA'); })();
+  const ref = b.follows === 'wake' ? wakeTargetFor(date) : b.follows === 'lightsOut' ? lightsOutFor(nextDay) : null;
+  if (!ref) return b;
+  let t = minToHHMM(hhmmToMin(ref) + (Number(b.offset) || 0));
+  if (b.notBefore && scheduleSortKey(t) < scheduleSortKey(b.time)) t = b.time;
+  return { ...b, time: timeInputToDisplay(t), baseTime: b.time };
+}
+
+// The day's blocks with followed times applied, in time order. `_i` is the
+// block's index in scheduleBlocks, for editing and deleting.
+function resolvedScheduleBlocks(date = today()) {
+  return scheduleBlocks.map((b, i) => ({ ...resolveScheduleBlock(b, date), _i: i }))
+    .sort((a, b) => scheduleSortKey(a.time) - scheduleSortKey(b.time));
+}
+
+function followsLabel(b) {
+  if (!b.follows) return '';
+  const off = Number(b.offset) || 0, sign = off > 0 ? '+' : off < 0 ? '\u2212' : '';
+  const what = b.follows === 'wake' ? 'wake' : 'lights-out';
+  return what + (off ? ' ' + sign + Math.abs(off) + 'm' : '') + (b.notBefore ? ', not before ' + (b.baseTime || b.time) : '');
+}
+
 // ── FOCUS TIMER ──
 let focusTimerInterval = null;
 let focusTimerSeconds = 0;
@@ -103,12 +133,13 @@ function renderSchedule() {
   grid.innerHTML = '';
   const currentHour = getHour();
   const currentMin  = new Date().getMinutes();
-  scheduleBlocks.forEach((b, i) => {
-    const [bh, bm] = b.time.split(':').map(Number);
-    const next = scheduleBlocks[i+1];
-    const [nh, nm] = next ? next.time.split(':').map(Number) : [24, 0];
-    const nowMins = currentHour * 60 + currentMin;
-    const isNow = nowMins >= bh * 60 + bm && nowMins < nh * 60 + nm;
+  const blocks = resolvedScheduleBlocks();
+  const nowKey = scheduleSortKey(`${currentHour}:${currentMin}`);
+  blocks.forEach((b, k) => {
+    const i = b._i;
+    const next = blocks[k+1];
+    // Sort keys keep small-hours blocks (00:30, 03:00) at the end of the day.
+    const isNow = nowKey >= scheduleSortKey(b.time) && nowKey < (next ? scheduleSortKey(next.time) : 28 * 60);
     const isDeep = b.type === 'deep';
 
     const timeDiv = document.createElement('div');
@@ -129,7 +160,7 @@ function renderSchedule() {
 
     blockDiv.innerHTML = `
       <div class="sched-block-inner block-${b.type}">
-        <div class="sched-block-name">${b.label}</div>
+        <div class="sched-block-name">${b.label}${b.follows && b.baseTime ? `<span class="sched-follows" title="Moves with your wake target">\u21C4 ${followsLabel(b)}</span>` : ''}</div>
         <div class="sched-block-sub">${b.sub}</div>
       </div>
       ${isNow ? '<div class="current-marker">NOW</div>' : ''}
@@ -264,6 +295,17 @@ function _injectBlockEditForm(i) {
         <input class="form-input" id="ebLabel" value="${b.label.replace(/"/g,'&quot;')}" placeholder="Block name..." style="flex:2">
       </div>
       <input class="form-input" id="ebSub" value="${b.sub.replace(/"/g,'&quot;')}" placeholder="Description (optional)" style="width:100%">
+      <div class="form-row" style="align-items:center">
+        <label style="font-size:10px;color:var(--muted);font-family:var(--mono)">MOVES WITH</label>
+        <select class="form-select" id="ebFollows">
+          <option value="" ${!b.follows?'selected':''}>Fixed time</option>
+          <option value="wake" ${b.follows==='wake'?'selected':''}>Wake target</option>
+          <option value="lightsOut" ${b.follows==='lightsOut'?'selected':''}>Lights-out</option>
+        </select>
+        <input type="number" class="form-input" id="ebOffset" value="${Number(b.offset)||0}" step="5" style="width:90px" title="Offset in minutes (negative = before)">
+        <label style="font-size:10px;color:var(--muted);font-family:var(--mono)"><input type="checkbox" id="ebNotBefore" ${b.notBefore?'checked':''}> not before TIME</label>
+      </div>
+      <div style="font-size:10px;color:var(--muted);font-family:var(--mono)">With "moves with", TIME is the fallback when no wake target is set. Offset in minutes, negative = before.</div>
       <div class="form-actions">
         <button class="btn-cancel" onclick="_removeBlockEditForm()">Cancel</button>
         <button class="btn-save" onclick="submitEditBlock()">SAVE CHANGES</button>
@@ -284,7 +326,15 @@ async function submitEditBlock() {
   if (!timeRaw) { notify('\u26A0 Error', 'Please pick a time', 'var(--accent2)'); return; }
   if (!label)   { notify('\u26A0 Error', 'Block name required', 'var(--accent2)'); return; }
   const displayTime = timeInputToDisplay(timeRaw);
-  scheduleBlocks[editingBlockIndex] = { time: displayTime, label, sub, type };
+  const follows = document.getElementById('ebFollows').value;
+  const block = { time: displayTime, label, sub, type };
+  if (follows) {
+    block.follows = follows;
+    const off = parseInt(document.getElementById('ebOffset').value, 10);
+    if (off) block.offset = off;
+    if (document.getElementById('ebNotBefore').checked) block.notBefore = true;
+  }
+  scheduleBlocks[editingBlockIndex] = block;
   sortScheduleBlocks();
   await saveScheduleBlocks();
   _removeBlockEditForm();
@@ -486,7 +536,7 @@ function renderTomorrowBriefing() {
                || state.tasks.filter(t => !t.done)[0];
 
   // First schedule block
-  const firstBlock = scheduleBlocks[0];
+  const firstBlock = resolvedScheduleBlocks(tomorrow)[0];
 
   // Tomorrow's events
   const tomorrowEvents = state.events.filter(e => e.date === tomorrow).sort((a,b) => (a.time||'') < (b.time||'') ? -1 : 1);
