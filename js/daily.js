@@ -243,7 +243,8 @@ function buildUrgencyMap() {
 // on the same score scale as domains (4-7 days out) or bypass caps entirely
 // (today, or <=3 days out), same as anchors do. Tasks are capped instead,
 // see placeTaskBlocks().
-const TASK_CAT_MAP   = { module:'study', research:'study', project:'work', hackathon:'work', career:'work', personal:'personal' };
+// A task's block category comes from its task category's bucket (study /
+// work / personal), built-in or user-defined: see task-categories.js.
 const EVENT_TYPE_MAP = { exam:'study', class:'study', meeting:'work', deadline:'work', personal:'personal' };
 
 function buildDeadlineCandidates() {
@@ -268,7 +269,7 @@ function buildDeadlineCandidates() {
     if (daysUntil > 7) return;
     candidates.push({
       id: 'task_' + tk.id, title: tk.name,
-      cat: TASK_CAT_MAP[tk.category] || 'personal',
+      cat: taskCategoryBucket(tk.category),
       pri: normPri(tk.priority), time: null, endTime: null, duration: 45,
       note: tk.note || (daysUntil < 0 ? `Overdue — was due ${tk.due}` : `Due ${tk.due}`),
       due: tk.due, overdue: daysUntil < 0,

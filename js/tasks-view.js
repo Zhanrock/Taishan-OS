@@ -5,7 +5,7 @@
 // only, so every access is wrapped). Semester dates are a per-user setting
 // in the habits KV store (habit_id 'semesters'), never hardcoded.
 
-const TASK_CATEGORIES = ['module', 'research', 'project', 'hackathon', 'career', 'personal'];
+// Category list: built-ins plus the user's own, see task-categories.js.
 const TASK_RANGES = [
   ['all', 'All dates'], ['overdue', 'Overdue'], ['today', 'Today'], ['week', 'This week'],
   ['next7', 'Next 7 days'], ['month', 'This month'], ['semester', 'This semester'], ['custom', 'Custom'],
@@ -138,7 +138,7 @@ function renderTaskFilterBar() {
       <input class="form-input" id="tfTo" type="text" readonly data-optional="1" data-iso="${f.to}" value="${f.to ? fmtDate(f.to) : ''}" placeholder="to">
     </div>` : ''}
     ${rangeNote ? `<div class="tf-note">${rangeNote}</div>` : ''}
-    <div class="tf-group"><span class="tf-label">CATEGORY</span>${TASK_CATEGORIES.map(c => chip(f.cats.includes(c), c, `toggleTaskFilter('cats','${c}')`)).join('')}</div>
+    <div class="tf-group"><span class="tf-label">CATEGORY</span>${taskCategoryIds().map(c => chip(f.cats.includes(c), taskCategory(c).label.toLowerCase(), `toggleTaskFilter('cats','${taskEsc(c)}')`)).join('')}</div>
     <div class="tf-group"><span class="tf-label">PRIORITY</span>${TASK_PRIOS.map(([k, l]) => chip(f.pris.includes(k), l, `toggleTaskFilter('pris','${k}')`)).join('')}</div>
     <div class="tf-group"><span class="tf-label">STATUS</span>${TASK_STATUSES.map(([k, l]) => chip(f.statuses.includes(k), l, `toggleTaskFilter('statuses','${k}')`)).join('')}
       ${taskFiltersActive() ? `<button type="button" class="tf-clear" onclick="clearTaskFilters()">clear all</button>` : ''}</div>
@@ -221,11 +221,12 @@ function renderTaskSummary(mountId) {
     ${weeks.map(w => `<tr><td>${fmtDate(w.ws)}</td><td>${w.done}</td><td>${w.total}</td><td>${w.rate === null ? '–' : Math.round(w.rate * 100) + '%'}</td></tr>`).join('')}
   </table></details>`;
 
-  const openByCat = TASK_CATEGORIES.map(c => [c, tasks.filter(x => !x.done && x.category === c).length]);
-  const otherOpen = tasks.filter(x => !x.done && !TASK_CATEGORIES.includes(x.category)).length;
+  const catIds = taskCategoryIds();
+  const openByCat = catIds.map(c => [c, tasks.filter(x => !x.done && x.category === c).length]).filter(([c, n]) => n || BUILTIN_TASK_CATEGORIES.some(b => b.id === c));
+  const otherOpen = tasks.filter(x => !x.done && !catIds.includes(x.category)).length;
   const maxCat = Math.max(1, ...openByCat.map(([, n]) => n), otherOpen);
   const catRows = [...openByCat, ...(otherOpen ? [['other', otherOpen]] : [])].map(([c, n]) =>
-    `<div class="tsum-cat-row"><span class="tag tag-${c}">${c}</span>
+    `<div class="tsum-cat-row">${c === 'other' ? '<span class="tag">other</span>' : taskCategoryTagHTML(c)}
       <div class="tsum-cat-track"><div class="tsum-cat-fill" style="width:${n / maxCat * 100}%"></div></div>
       <span class="tsum-num-sm">${n}</span></div>`).join('');
 
@@ -234,7 +235,7 @@ function renderTaskSummary(mountId) {
     const days = Math.round((new Date(t) - new Date(x.due)) / 86400000);
     return `<div class="tsum-od-row">
       <div class="tsum-od-body"><div class="tsum-od-name">${taskEsc(x.name)}</div>
-        <div class="task-meta"><span class="tag tag-${taskEsc(x.category)}">${taskEsc(x.category)}</span><span class="task-due urgent">${days}d overdue · was due ${fmtDate(x.due)}</span></div></div>
+        <div class="task-meta">${taskCategoryTagHTML(x.category)}<span class="task-due urgent">${days}d overdue · was due ${fmtDate(x.due)}</span></div></div>
       <div class="tsum-od-actions">
         <button type="button" class="tsum-act" onclick="toggleTask('${x.id}',false)" title="Mark done">&#10003; done</button>
         <button type="button" class="task-fail" onclick="failTask('${x.id}')" title="Archive as failed">FAIL</button>

@@ -10,6 +10,7 @@ function renderTasks() {
   renderTaskSummary('taskSummary');
   renderTaskSummary('reviewTaskSummary');
   renderTaskFilterBar();
+  renderTaskCategoryManager();
   // With a status filter set, failed tasks show in the main list like any
   // other match and the separate Failed archive is hidden.
   const statusFiltered = taskFilters.statuses.length > 0;
@@ -53,7 +54,7 @@ function taskHTML(t) {
     <div class="task-body">
       <div class="task-name">${taskEsc(t.name)}</div>
       <div class="task-meta">
-        <span class="tag tag-${taskEsc(t.category)}">${taskEsc(t.category)}</span>
+        ${taskCategoryTagHTML(t.category)}
         ${dueStr}
         ${t.note?`<span style="font-size:10px;color:var(--muted);font-family:var(--mono);word-break:break-all">${taskEsc(t.note)}</span>`:''}
       </div>
@@ -78,6 +79,7 @@ function openEditTask(id) {
 }
 
 function _removeTaskEditForm() {
+  closeNewTaskCategoryForm();
   const old = document.getElementById('inlineTaskEditForm');
   if (old) old.remove();
   editingTaskId = null;
@@ -95,14 +97,7 @@ function _injectTaskEditForm(id) {
     <div style="font-size:11px;color:var(--muted);font-family:var(--mono);letter-spacing:0.05em;margin-bottom:2px">EDIT TASK</div>
     <input class="form-input" id="etName" value="${t.name.replace(/"/g,'&quot;')}" placeholder="Task name..." style="width:100%">
     <div class="form-row">
-      <select class="form-select" id="etCat">
-        <option value="module" ${t.category==='module'?'selected':''}>&#128218; Module</option>
-        <option value="research" ${t.category==='research'?'selected':''}>&#128300; Research</option>
-        <option value="project" ${t.category==='project'?'selected':''}>&#128736; Project</option>
-        <option value="hackathon" ${t.category==='hackathon'?'selected':''}>&#9889; Hackathon</option>
-        <option value="career" ${t.category==='career'?'selected':''}>&#128188; Career</option>
-        <option value="personal" ${t.category==='personal'?'selected':''}>&#11088; Personal</option>
-      </select>
+      <select class="form-select" id="etCat" onchange="onTaskCategorySelectChange(this)" data-prev="${taskEsc(t.category)}">${taskCategoryOptionsHTML(t.category)}</select>
       <select class="form-select" id="etPrio">
         <option value="high" ${t.priority==='high'?'selected':''}>&#128308; High</option>
         <option value="med" ${t.priority==='med'?'selected':''}>&#128993; Medium</option>
@@ -135,6 +130,7 @@ async function submitEditTask() {
     note:     document.getElementById('etNote').value.trim()
   };
   if (!updates.name) { notify('\u26A0 Error','Task name required','var(--accent2)'); return; }
+  if (updates.category === '__new') { notify('\u26A0 Error','Pick a category','var(--accent2)'); return; }
   setSyncStatus('syncing');
   await db.from('tasks').update(updates).eq('id', editingTaskId).eq('user_id', currentUser.id);
   const t = state.tasks.find(x => x.id === editingTaskId);
@@ -152,7 +148,7 @@ function toggleAddForm() {
   if (f.classList.contains('open')) {
     ['taskNameInput','taskNoteInput'].forEach(id => document.getElementById(id).value = '');
     dpClear('taskDueInput');
-    document.getElementById('taskCatInput').value = 'module';
+    fillTaskCategorySelect('taskCatInput', 'module');
     document.getElementById('taskPrioInput').value = 'med';
     document.getElementById('taskNameInput').focus();
   }
@@ -162,6 +158,7 @@ function cancelTaskForm() { document.getElementById('addForm').classList.remove(
 async function saveTask() {
   const name = document.getElementById('taskNameInput').value.trim();
   if (!name) { notify('\u26A0 Error','Task name required','var(--accent2)'); return; }
+  if (document.getElementById('taskCatInput').value === '__new') { notify('\u26A0 Error','Pick a category','var(--accent2)'); return; }
   const task = { user_id:currentUser.id, name, category:document.getElementById('taskCatInput').value, due:document.getElementById('taskDueInput').dataset.iso||null, priority:document.getElementById('taskPrioInput').value, note:document.getElementById('taskNoteInput').value.trim(), done:false, created_on:today() };
   setSyncStatus('syncing');
   const {data,error} = await db.from('tasks').insert(task).select().single();
@@ -184,9 +181,21 @@ async function toggleTask(id, currentDone) {
   if (error) { setSyncStatus('error'); return; }
   const t = state.tasks.find(x => x.id===id);
   if (t) { t.done = !currentDone; t.completedAt = completed_at; if (!currentDone) notify('\u2713 Completed!', t.name, 'var(--success)'); }
+  await syncTodaysTaskBlocks(id, !currentDone);
   setSyncStatus('synced');
   if (editingTaskId === id) _removeTaskEditForm();
   renderTasks();
+}
+
+// Ticking a task in the Tasks tab also ticks (or unticks) its block in
+// today's Daily plan, so the two never disagree about today.
+async function syncTodaysTaskBlocks(taskId, done) {
+  const blocks = (state.dailyTasks || []).filter(d => d.source_type === 'task' && d.source_id === taskId && d.date === today() && d.done !== done);
+  for (const d of blocks) {
+    const { error } = await db.from('daily_tasks').update({ done }).eq('id', d.id).eq('user_id', currentUser.id);
+    if (!error) d.done = done;
+  }
+  if (blocks.length && typeof renderDaily === 'function') renderDaily();
 }
 
 // Failing is manual, not automatic on deadline: sometimes the right move is to

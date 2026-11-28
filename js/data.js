@@ -6,6 +6,7 @@ async function loadAllData() {
     const { data: habits } = await db.from('habits').select('*').eq('user_id', uid);
     if (habits) {
       semesters = []; // reset so a previous login's dates never carry over
+      customTaskCategories = [];
       state.wakeLog = null; // a row from an earlier day must not count as today's
       // nightProtocolItems must load before nightChecks below, since the nightChecks
       // reset builds its keys from the (possibly custom) item list.
@@ -25,6 +26,7 @@ async function loadAllData() {
         if (row.habit_id === 'financeCustomCategories') { loadFinanceCustomCategoriesFromRow(row); }
         if (row.habit_id === 'sleepHistory') { loadSleepHistoryFromRow(row); }
         if (row.habit_id === 'semesters') { loadSemestersFromRow(row); }
+        if (row.habit_id === 'taskCategories') { loadTaskCategoriesFromRow(row); }
         loadMinimumDayRow(row);
         if (row.habit_id === 'sleepLog') {
           try {
