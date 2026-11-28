@@ -181,6 +181,7 @@ async function recordDomainDone(domainId) {
   );
   if (!state.lastDoneMap) state.lastDoneMap = {};
   state.lastDoneMap[domainId] = todayStr;
+  renderMinimumDay();
 }
 
 // ── SCORING ENGINE ──
@@ -974,6 +975,7 @@ async function toggleDaily(id, currentDone) {
   }
   setSyncStatus('synced');
   renderDaily();
+  renderMinimumDay();
 }
 
 // A completed task-sourced daily item marks the real task done too — single
@@ -1019,6 +1021,7 @@ async function loadDailyTasks() {
   }
 
   renderDaily();
+  renderMinimumDay();
   checkAutoGenOffer();
 }
 

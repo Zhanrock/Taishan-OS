@@ -85,3 +85,47 @@
   .countdown-banner .cd-icon { order: 1; }
   .countdown-banner .cd-days { order: 1; margin-left: auto; padding-left: 0; font-size: 20px; }
 }
+/* Wake log (on the Wake Up card) */
+.wake-target { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 10px; }
+.wake-target a { color: var(--accent); }
+.wake-logged { font-family: var(--mono); font-size: 11px; font-weight: 700; margin-top: 8px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); }
+.wake-logged.ok { color: var(--success); border-color: rgba(68,255,153,0.4); }
+.wake-logged.grace { color: #ff9f6a; border-color: rgba(255,159,106,0.4); }
+.wake-logged.missed { color: var(--danger); border-color: var(--danger); }
+.wake-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.wake-input { flex: 1; min-width: 0; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; color: var(--text); font-family: var(--mono); font-size: 12px; }
+.streak-btn.wake-fix { margin-top: 0; width: auto; padding: 8px 10px; border-color: var(--border); color: var(--muted); white-space: nowrap; }
+.streak-btn.wake-fix:hover { border-color: var(--accent); color: var(--text); }
+/* Minimum-day badge + meals */
+.md-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px 20px; margin-bottom: 24px; }
+.md-card.met { border-color: var(--success); box-shadow: 0 0 0 1px rgba(68,255,153,0.15); }
+.md-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.md-title { font-family: var(--mono); font-size: 11px; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; }
+.md-card.met .md-title { color: var(--success); }
+.md-streak { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.md-streak b { font-size: 22px; color: var(--accent4); margin-right: 4px; }
+.md-checks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.md-check { text-align: center; }
+.md-dot { width: 18px; height: 18px; border-radius: 50%; margin: 0 auto 6px; border: 2px solid var(--border); background: transparent; transition: all 0.2s; }
+.md-check.ok .md-dot { background: var(--success); border-color: var(--success); box-shadow: 0 0 8px rgba(68,255,153,0.5); }
+.md-label { font-size: 11px; font-weight: 600; }
+.md-detail { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; }
+.md-week { display: flex; align-items: center; gap: 5px; margin-top: 14px; font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+.md-week span { margin-right: 4px; }
+.md-week-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
+.md-week-dot.hit { background: var(--success); }
+.md-week-dot.today { outline: 1px solid var(--accent); outline-offset: 2px; }
+.meal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 8px; }
+.meal-btn { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.meal-btn span { font-size: 10px; color: var(--muted); font-weight: 400; }
+button.meal-btn:hover { border-color: var(--accent); }
+.meal-btn.optional { opacity: 0.75; }
+.meal-btn.logged { justify-content: space-between; border-color: rgba(68,255,153,0.4); cursor: default; }
+.meal-btn.logged > span { font-size: 12px; color: var(--success); font-weight: 600; white-space: nowrap; }
+.meal-time { background: transparent; border: none; color: var(--text); font-family: var(--mono); font-size: 12px; width: 96px; color-scheme: dark; }
+.meal-clear { background: none; border: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 0 2px; }
+.meal-clear:hover { color: var(--danger); }
+.weigh-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 12px; font-weight: 600; }
+.weigh-row .wake-input { max-width: 100px; }
+.weigh-last { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 8px; }
+@media (max-width: 480px) { .md-checks { grid-template-columns: repeat(2, 1fr); row-gap: 12px; } }

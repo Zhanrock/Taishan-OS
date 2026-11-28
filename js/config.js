@@ -16,6 +16,10 @@ const PHASES = [
   { num:3, name:'Phase 3 \u2014 Full System', nextAt:21, desc:'Week 5+: All six habits active. Exercise, night protocol, everything locked in. This is the full version of you.', habits:'Active habits: 6 / 6' },
 ];
 
+// Wake target when the user has no `wakeTarget` row. Per-user dated steps
+// live in Supabase, never here.
+const DEFAULT_WAKE_TARGET = '08:00';
+
 // Default schedule — overridden by user's saved version if it exists
 const DEFAULT_SCHEDULE_BLOCKS = [
   { time:'8:00',  label:'Morning Anchor',    sub:'Wake \u2192 water \u2192 walk \u2192 one-task review', type:'anchor' },

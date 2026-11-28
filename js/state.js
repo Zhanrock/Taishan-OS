@@ -15,6 +15,7 @@ let state = {
   financeSyncState: null,
   nightChecks: { task:false, prep:false, phone:false },
   morningCard: null, sleepLog: null, sleepHistory: [],
+  wakeTarget: [], wakeLog: null, wakeHistory: [], mealLog: {}, weightLog: [], minimumDay: null,
   phase:1, prevPhase:1,
 };
 

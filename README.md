@@ -2,7 +2,7 @@
 
 > *Your personal operating system. Cloud-synced. Algorithm-driven. Built for a life with too much going on.*
 
-**v2.9.37** · [Live →](https://zhanrock.github.io/Taishan-OS/)
+**v2.9.38** · [Live →](https://zhanrock.github.io/Taishan-OS/)
 
 ---
 
@@ -17,7 +17,7 @@ Everything syncs to Supabase in real time. Open it on your phone, your laptop, a
 ## Features
 
 ### 🔥 Streaks
-Habit tracking with a **Progressive Unlock System** — start with 2 core anchors (Wake Up + Morning Routine), unlock more habits as your streak grows across 3 phases. Includes a **System Integrity Score** (0–100%) based on your 7-day weighted consistency, sleep logging with grace rules, and a 25-minute deep work focus timer.
+Habit tracking with a **Progressive Unlock System** — start with 2 core anchors (Wake Up + Morning Routine), unlock more habits as your streak grows across 3 phases. Includes a **System Integrity Score** (0–100%) based on your 7-day weighted consistency, sleep logging with grace rules, and a 25-minute deep work focus timer. Wake Up is a one-tap wake log measured against a wake target that can step earlier on set dates, and a **Minimum Day** card tracks four basics (woke on time, 3 meals, 1 work block, trained) with one-tap meal logging, a streak, and a Sunday weigh-in.
 
 ### ◈ Daily Planner — Auto-Generator
 The centrepiece. Every morning, hit **GENERATE MY DAY** and an algorithm builds your day automatically:
@@ -77,8 +77,19 @@ All tables use Supabase Row Level Security — users can only access their own d
 ```sql
 -- Habit streaks + misc per-user key/value state. `count` is text, not an
 -- integer -- non-streak rows (scheduleBlocks, sleepLog, sleepHistory,
--- nightProtocolItems, morningCard, financeCustomCategories) stash a JSON
--- blob in last_checked and a date string in count instead of a real streak.
+-- nightProtocolItems, morningCard, financeCustomCategories, semesters,
+-- wakeTarget, wakeLog, wakeHistory, mealLog, weightLog) stash a JSON blob in
+-- last_checked and a date string in count instead of a real streak.
+--   wakeTarget  [{from:'YYYY-MM-DD', time:'HH:MM'}]  dated steps; latest
+--               step with from <= today applies, default 08:00
+--   wakeLog     {date, time, graceLevel, target}  graceLevel ok (<= +15 min)
+--               / grace (<= +60) / missed
+--   wakeHistory [{date, time, graceLevel, target}]  one per day
+--   mealLog     {'YYYY-MM-DD': {breakfast, lunch, dinner, snack}}  'HH:MM'
+--   weightLog   [{date, kg}]
+-- minimumDay is streak-shaped like the habits: count = streak, history =
+-- every date the minimum day (wake in grace, 3 meals, 1 work block, trained)
+-- was met.
 habits (user_id, habit_id, count, last_checked, history)
 
 -- Assignment / project tasks
@@ -163,6 +174,7 @@ taishan-os/
     ├── auth.js         # Login, signup, sign out, localStorage cleanup
     ├── data.js         # loadAllData(), Supabase fetches, realtime subscriptions
     ├── streaks.js      # Streak logic, phase system, integrity score, week grid
+    ├── minimum-day.js  # Wake log + wake target, meal log, weigh-in, minimum-day badge
     ├── tasks.js        # Task CRUD, pinned task, countdown render
     ├── tasks-view.js   # Task filter chips, weekly summary panel, semester dates
     ├── daily.js        # Day Generator algorithm, domain manager, daily CRUD
@@ -382,6 +394,7 @@ create policy "Users own their data" on finance_sync_state for all using (auth.u
 
 | Version | What changed |
 |---|---|
+| v2.9.38 | Minimum day. The Wake Up card is now a wake log: one tap stamps the current time, and the time can be corrected for late logging (`habits` rows `wakeLog` and `wakeHistory`). On time and grace are measured against a per-user wake target that moves on dated steps (`wakeTarget`, default 08:00, editable from the card); a log inside grace checks in the Wake Up streak, and a correction outside grace takes it back. Morning Routine opens at the target (or earlier once wake is logged) and closes at the end of grace, replacing the fixed 8–9 window. A Minimum Day card on Streaks: 4 dots computed from stored data (woke in grace; breakfast, lunch and dinner logged; a work or study daily task, a task-sourced block, a non-personal task completed today, or Deep Work checked in; a health-category domain done today, a health daily task, or Exercise checked in), a streak (`minimumDay`) and the last 7 days. One-tap Breakfast / Lunch / Dinner / optional Snack buttons with editable times (`mealLog`). A Sunday weigh-in (`weightLog`) showing the change since the last one. No new tables or columns. |
 | v2.9.37 | `BEFORE UPDATE` trigger `tasks_stamp_close_times` on `tasks`: `done` false→true stamps `completed_at` (if null, and not when the task is being failed), true→false clears it; `failed` false→true stamps `failed_at` and clears `completed_at`, true→false clears `failed_at`. Writes that only flip the booleans, including raw SQL from outside the app, can no longer skip the stamps. No app code change. |
 | v2.9.36 | Tasks tab: a summary panel (this week's done / failed / overdue / due-next-7 counts, 8-week completion rate, open tasks by category, the 5 oldest overdue with done / FAIL / +1 week actions), also shown at the top of Weekly Review. Filter chips that combine: time range (overdue, today, this week, next 7 days, this month, this semester, custom), category, priority, status, remembered per user. Semester dates are a per-user setting (`habits` row `semesters`). New columns `tasks.completed_at` and `tasks.failed_at`, set on tick/fail and cleared on reopen. Task names and notes are now HTML-escaped. Day generator: task ranking is now priority, then overdue, then due date, and blocks spread across deep windows, with a 4th only when a deep window would otherwise get none. |
 | v2.9.35 | Day generator caps task blocks: at most 3 untimed tasks a day (a 4th if deep-work time is still free), ranked overdue first, then priority, then due date, and placed only inside the `deep` blocks of the Schedule tab. The rest stay in the Tasks tab. Overdue tasks are now eligible (they were dropped before). Today's timed events stay guaranteed. |

@@ -1,8 +1,6 @@
-// Habit time windows (static for now — will be editable later)
-// Morning Routine shares Wake Up's window: check-in only opens once you're
-// actually up, so it should be gated by the same hours.
-const WAKE_TARGET_HOUR = 8;
-const WAKE_CUTOFF_HOUR = 9;
+// Wake Up is checked in by the wake log (minimum-day.js), measured against the
+// per-user wake target. Morning Routine shares that window: it opens once
+// you're up and closes at the end of the wake grace period.
 
 // ── SYSTEM INTEGRITY SCORE ──
 // Weighted % based on active habits checked in over the last 7 days.
@@ -39,33 +37,44 @@ function updateIntegrityUI() {
 }
 
 async function checkStreak(id) {
-  const hour = getHour();
-  if (id === 'wake' || id === 'morning') {
-    const label = id === 'wake' ? 'Wake Up' : 'Morning Routine';
-    if (hour < WAKE_TARGET_HOUR) { notify('\u23F0 Too early!', label + ' check-in opens at ' + WAKE_TARGET_HOUR + ':00.', 'var(--muted)'); return; }
-    if (hour >= WAKE_CUTOFF_HOUR) { notify('\u274C Missed it.', label + ' window closed at ' + WAKE_CUTOFF_HOUR + ':00.' + (id === 'wake' ? ' Sleep on time tonight.' : ''), 'var(--danger)'); return; }
+  if (id === 'wake') { await logWake(nowHHMM()); return; }
+  if (id === 'morning') {
+    const now = getHour() * 60 + new Date().getMinutes(), w = morningWindow();
+    if (now < w.open)   { notify('\u23F0 Too early!', 'Morning Routine opens at ' + minToHHMM(w.open) + ', or when you log your wake.', 'var(--muted)'); return; }
+    if (now >= w.close) { notify('\u274C Missed it.', 'Morning Routine window closed at ' + minToHHMM(w.close) + '.', 'var(--danger)'); return; }
   }
+  await applyStreakCheckIn(id);
+  computePhase(); renderStreaks(); renderWeek(); updatePhaseUI(); updateStats(); updateIntegrityUI();
+}
+
+async function saveStreakRow(id) {
+  const st = state.streaks[id];
+  setSyncStatus('syncing');
+  await db.from('habits').upsert({ user_id:currentUser.id, habit_id:id, count:st.count, last_checked:st.last_checked, history:st.history }, { onConflict:'user_id,habit_id' });
+  setSyncStatus('synced');
+}
+
+async function applyStreakCheckIn(id) {
   const st = state.streaks[id], t = today();
   if (st.last_checked === t) return;
   const yStr = localYesterday();
   if (st.last_checked === yStr) st.count++;
-  else if (!st.last_checked) st.count = 1;
   else st.count = 1;
   st.last_checked = t;
   if (!st.history.includes(t)) st.history.push(t);
-  setSyncStatus('syncing');
-  await db.from('habits').upsert({ user_id:currentUser.id, habit_id:id, count:st.count, last_checked:st.last_checked, history:st.history }, { onConflict:'user_id,habit_id' });
-  setSyncStatus('synced');
-  const h = HABITS.find(x => x.id === id);
-  if (id === 'wake') {
-    const grace = state.sleepLog ? state.sleepLog.graceLevel : null;
-    const dur   = state.sleepLog ? sleepDuration(state.sleepLog.time) : null;
-    if (grace === 'late')  notify('\uD83D\uDD25 Wake! LATE NIGHT',  st.count + ' days \u2014 streak counts.' + (dur?' '+dur:''), 'var(--accent4)');
-    else if (grace === 'grace') notify('\uD83D\uDD25 Wake! GRACE DAY', st.count + ' days \u2014 preserved.' + (dur?' '+dur:''), '#ff9f6a');
-    else notify('\uD83D\uDD25 Streak Updated!', h.label + ' \u2014 ' + st.count + ' days!', h.color);
-  } else { notify('\uD83D\uDD25 Streak Updated!', h.label + ' \u2014 ' + st.count + ' days!', h.color); }
+  await saveStreakRow(id);
   state.prevPhase = state.phase;
-  computePhase(); renderStreaks(); renderWeek(); updatePhaseUI(); updateStats(); updateIntegrityUI();
+  if (id !== 'wake') { const h = HABITS.find(x => x.id === id); notify('\uD83D\uDD25 Streak Updated!', h.label + ' \u2014 ' + st.count + ' days!', h.color); }
+}
+
+// Reverses today's check-in, e.g. when a wake time is corrected to outside grace.
+async function undoStreakCheckIn(id) {
+  const st = state.streaks[id], t = today();
+  if (st.last_checked !== t) return;
+  st.history = st.history.filter(d => d !== t);
+  st.count = Math.max(0, st.count - 1);
+  st.last_checked = st.history.length ? st.history.slice().sort().pop() : null;
+  await saveStreakRow(id);
 }
 
 function computePhase() {
@@ -101,6 +110,7 @@ function updateStats() {
   const todayTasks = state.tasks.filter(t => t.createdOn === today());
   document.getElementById('statTasks').textContent      = todayTasks.filter(t => t.done && !t.failed).length;
   document.getElementById('statTasksTotal').textContent = todayTasks.length;
+  renderMinimumDay();
 }
 
 function renderStreaks() {
@@ -119,12 +129,15 @@ function renderStreaks() {
       dots += `<div class="dot ${cls}"></div>`;
     }
     let btn;
-    if (checked) {
+    const mw = h.id === 'morning' ? morningWindow() : null, nowMin = hour * 60 + new Date().getMinutes();
+    if (h.id === 'wake') {
+      btn = wakeCardHTML();
+    } else if (checked) {
       btn = `<button class="streak-btn done-btn" disabled>\u2713 DONE TODAY</button>`;
-    } else if ((h.id === 'wake' || h.id === 'morning') && hour < WAKE_TARGET_HOUR) {
-      btn = `<button class="streak-btn done-btn" disabled style="opacity:0.5">\u23F0 OPENS AT ${WAKE_TARGET_HOUR}:00</button>`;
-    } else if ((h.id === 'wake' || h.id === 'morning') && hour >= WAKE_CUTOFF_HOUR) {
-      btn = `<button class="streak-btn done-btn" disabled style="opacity:0.5;border-color:var(--danger);color:var(--danger)">\u274C MISSED \u2014 closed at ${WAKE_CUTOFF_HOUR}:00</button>`;
+    } else if (mw && nowMin < mw.open) {
+      btn = `<button class="streak-btn done-btn" disabled style="opacity:0.5">\u23F0 OPENS AT ${minToHHMM(mw.open)}</button>`;
+    } else if (mw && nowMin >= mw.close) {
+      btn = `<button class="streak-btn done-btn" disabled style="opacity:0.5;border-color:var(--danger);color:var(--danger)">\u274C MISSED \u2014 closed at ${minToHHMM(mw.close)}</button>`;
     } else {
       btn = `<button class="streak-btn check" onclick="checkStreak('${h.id}')">CHECK IN \u2713</button>`;
     }
@@ -135,9 +148,11 @@ function renderStreaks() {
       if (gl === 'grace') graceBadge = `<span class="sleep-badge grace-day">\u26A0 GRACE DAY</span><br>`;
       if (dur) durationLine = `<div class="sleep-duration">\uD83D\uDCA4 ${dur}</div>`;
     }
-    card.innerHTML = `<div class="streak-card-glow" style="background:${h.color}"></div><div class="streak-top"><div class="streak-label">${h.label}</div><div class="streak-emoji">${h.emoji}</div></div><div class="streak-count" style="color:${h.color}">${st.count}</div><div class="streak-unit">day streak</div>${graceBadge}${durationLine}<div class="streak-dots">${dots}</div><div class="streak-tip">${h.tip}</div>${btn}`;
+    const tip = h.id === 'wake' ? 'Log the time you got up. On time = within ' + WAKE_ON_TIME_MINS + ' min of target, grace = within ' + WAKE_GRACE_MINS + '.' : h.tip;
+    card.innerHTML = `<div class="streak-card-glow" style="background:${h.color}"></div><div class="streak-top"><div class="streak-label">${h.label}</div><div class="streak-emoji">${h.emoji}</div></div><div class="streak-count" style="color:${h.color}">${st.count}</div><div class="streak-unit">day streak</div>${graceBadge}${durationLine}<div class="streak-dots">${dots}</div><div class="streak-tip">${tip}</div>${btn}`;
     grid.appendChild(card);
   });
+  renderMinimumDay();
 }
 
 function renderWeek() {

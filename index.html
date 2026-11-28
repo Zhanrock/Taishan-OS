@@ -60,7 +60,7 @@
 <div class="app" id="main-app">
   <div class="header">
     <div class="header-left">
-      <div class="logo">&#9654; TAISHAN OS v2.9.37 CLOUD</div>
+      <div class="logo">&#9654; TAISHAN OS v2.9.38 CLOUD</div>
       <div class="greeting">Good <span id="timeGreet">morning</span>, <span id="userName">there</span></div>
       <div class="date-line" id="dateDisplay">&#8212;</div>
       <div class="sync-label"><span class="sync-dot" id="syncDot"></span><span id="syncLabel">&#8212;</span></div>
@@ -110,6 +110,7 @@
     </div>
     <div class="unlock-banner" id="unlockBanner"><div class="unlock-icon">&#127919;</div><div class="unlock-text"><div class="unlock-title" id="unlockTitle">New habits unlocked!</div><div class="unlock-desc" id="unlockDesc">You hit the threshold. Next phase is active.</div></div></div>
     <div id="countdownBanners"></div>
+    <div id="minimumDayCard"></div>
     <div class="streak-grid" id="streakGrid"></div>
     <div class="stats-grid">
       <div class="stat-card"><div class="stat-label">Best Streak</div><div class="stat-value" id="statBest" style="color:var(--accent4)">0</div><div class="stat-sub">days, wake time</div></div>
@@ -531,6 +532,7 @@
 <script src="js/finance.js"></script>
 <script src="js/finance-reconcile.js"></script>
 <script src="js/sleep-analytics.js"></script>
+<script src="js/minimum-day.js"></script>
 <script src="js/app.js"></script>
 <script>
 function requestNotifPermission() {
