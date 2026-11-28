@@ -74,6 +74,8 @@ async function editWakeTarget() {
   await saveKV('wakeTarget', steps);
   notify('⏰ Wake target', t + ' from today', 'var(--accent4)');
   renderStreaks();
+  if (typeof renderSleepLogStatus === 'function') renderSleepLogStatus();
+  scheduleNightNotification();
 }
 
 // ── WAKE LOG ──
@@ -106,6 +108,7 @@ async function logWake(timeArg) {
   state.wakeHistory = hist;
   await saveKV('wakeLog', entry);
   await saveKV('wakeHistory', hist);
+  if (refreshSleepEntryForWake(t)) await persistSleepHistory();
 
   // The Wake Up streak follows the log: a log inside grace checks in, a
   // corrected log that falls outside it takes today's check-in back.
@@ -118,6 +121,9 @@ async function logWake(timeArg) {
             : ['⏰ Wake logged', time + ' — past the ' + target + ' window. Minimum day still possible tomorrow.', 'var(--danger)'];
   notify(...msg);
   computePhase(); renderStreaks(); renderWeek(); updatePhaseUI(); updateStats(); updateIntegrityUI();
+  if (typeof renderSleepAnalytics === 'function') renderSleepAnalytics();
+  if (typeof renderSleepLogStatus === 'function') renderSleepLogStatus();
+  scheduleNightNotification();
 }
 
 function wakeCardHTML() {

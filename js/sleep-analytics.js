@@ -2,7 +2,9 @@
 // Reads state.sleepHistory (built up nightly by logSleep(), see schedule.js)
 // and renders the Sleep tab: this week's nights, week-over-week deltas, a
 // weekly bedtime chart, and an 8-week trend. Pure read/render — logging
-// itself still happens from the Schedule tab's Sleep Log box.
+// itself still happens from the Schedule tab's Sleep Log box, and wake times
+// from the Wake Up card (state.wakeHistory). Durations are recomputed on read,
+// so a night gets its real length as soon as the next morning's wake is logged.
 
 function shiftDate(dateStr, deltaDays) {
   const d = new Date(dateStr);
@@ -30,13 +32,27 @@ function computeSleepStats(entries) {
   logged.forEach(e => { if (counts[e.graceLevel] !== undefined) counts[e.graceLevel]++; });
   const avg = arr => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null;
   const clocks = logged.map(e => sleepClockMinutes(e.time)).filter(v => v != null);
-  const durations = logged.map(e => e.durationMinutes).filter(v => v != null);
+  const durations = logged.map(e => sleepDurationMinutes(e.time, e.date)).filter(v => v != null);
   const avgClock = avg(clocks);
   const avgDuration = avg(durations);
   const stdevClock = (avgClock != null && clocks.length)
     ? Math.sqrt(clocks.reduce((s, v) => s + Math.pow(v - avgClock, 2), 0) / clocks.length)
     : null;
   return { nightsLogged: logged.length, avgClock, avgDuration, stdevClock, counts };
+}
+
+// The logged wake for a morning, from wakeLog (today) or wakeHistory.
+function wakeEntryFor(date) {
+  if (state.wakeLog && state.wakeLog.date === date) return state.wakeLog;
+  return (state.wakeHistory || []).find(e => e.date === date) || null;
+}
+
+function computeWakeStats(dates) {
+  const logged = dates.map(wakeEntryFor).filter(Boolean);
+  const onTime = logged.filter(e => e.graceLevel === 'ok' || e.graceLevel === 'grace').length;
+  const mins = logged.map(e => hhmmToMin(e.time));
+  const avg = mins.length ? Math.round(mins.reduce((s, v) => s + v, 0) / mins.length) : null;
+  return { logged: logged.length, onTime, avgWake: avg != null ? minToHHMM(avg) : null };
 }
 
 function sleepConsistencyLabel(stdev) {
@@ -56,7 +72,7 @@ function renderSleepAnalytics() {
   const bodyEl = document.getElementById('sleep-analytics-body');
   if (!emptyEl || !bodyEl) return;
   const history = state.sleepHistory || [];
-  if (!history.length) { emptyEl.style.display = ''; bodyEl.style.display = 'none'; return; }
+  if (!history.length && !(state.wakeHistory || []).length) { emptyEl.style.display = ''; bodyEl.style.display = 'none'; return; }
   emptyEl.style.display = 'none';
   bodyEl.style.display = '';
 
@@ -67,13 +83,13 @@ function renderSleepAnalytics() {
   const thisStats = computeSleepStats(thisWeekEntries);
   const prevStats = computeSleepStats(prevWeekEntries);
 
-  renderSleepStatCards(thisStats, prevStats);
+  renderSleepStatCards(thisStats, prevStats, computeWakeStats(thisWeekDates));
   renderSleepWeekList(thisWeekDates, thisWeekEntries);
   renderSleepWeeklyChart(thisWeekDates, thisWeekEntries);
   renderSleepTrendChart(history);
 }
 
-function renderSleepStatCards(thisStats, prevStats) {
+function renderSleepStatCards(thisStats, prevStats, wakeStats) {
   const el = document.getElementById('sleep-stats-grid');
   if (!el) return;
 
@@ -105,6 +121,7 @@ function renderSleepStatCards(thisStats, prevStats) {
     <div class="stat-card"><div class="stat-label">Consistency</div><div class="stat-value" style="color:${consistency.color}">${consistency.label}</div><div class="stat-sub">${thisStats.stdevClock != null ? '±' + Math.round(thisStats.stdevClock) + 'm spread' : 'not enough data'}</div></div>
     <div class="stat-card"><div class="stat-label">Sleep Debt</div><div class="stat-value" style="color:${debtColor}">${debtLabel}</div><div class="stat-sub">vs 7h/night target</div></div>
     <div class="stat-card"><div class="stat-label">Nights Logged</div><div class="stat-value" style="color:var(--accent4)">${thisStats.nightsLogged}</div><div class="stat-sub">out of 7</div></div>
+    <div class="stat-card"><div class="stat-label">Woke On Time</div><div class="stat-value" style="color:var(--success)">${wakeStats.onTime}<span style="font-size:14px;color:var(--muted)"> / 7</span></div><div class="stat-sub">${wakeStats.logged ? 'avg wake ' + wakeStats.avgWake + ' \u00B7 target ' + wakeTargetFor(today()) : 'no wake logged \u00B7 target ' + wakeTargetFor(today())}</div></div>
   `;
 }
 
@@ -114,14 +131,21 @@ function renderSleepWeekList(dates, entries) {
   const rows = dates.map((d, i) => ({ date: d, entry: entries[i] })).reverse();
   el.innerHTML = rows.map(({ date, entry }) => {
     const dayLabel = new Date(date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-    if (!entry) return `<div class="sleep-night-row"><span class="sleep-night-date">${dayLabel}</span><span class="sleep-night-empty">not logged</span></div>`;
-    const durLabel = entry.durationMinutes != null ? fmtMinutesAsHM(entry.durationMinutes) : '';
+    // The wake that ended this night (next morning for an evening bedtime).
+    const wake = wakeEntryFor(entry ? sleepWakeDate(entry.date, entry.time) : date);
+    const wakeCell = wake
+      ? `<span class="sleep-night-wake ${wake.graceLevel === 'missed' ? 'missed' : wake.graceLevel}" title="target ${esc(wake.target || '')}">⏰ ${esc(wake.time)}</span>`
+      : `<span class="sleep-night-wake none">⏰ —</span>`;
+    if (!entry) return `<div class="sleep-night-row"><span class="sleep-night-date">${dayLabel}</span><span class="sleep-night-empty">sleep not logged</span>${wakeCell}</div>`;
+    const dur = sleepDurationMinutes(entry.time, entry.date);
+    const durLabel = dur != null ? (wake ? '' : '~') + fmtMinutesAsHM(dur) : '';
     const badgeClass = entry.graceLevel === 'ok' ? 'ok' : entry.graceLevel === 'late' ? 'late' : 'grace';
     const badgeText = entry.graceLevel === 'ok' ? 'CLEAN' : entry.graceLevel === 'late' ? 'LATE' : 'GRACE';
     return `<div class="sleep-night-row">
       <span class="sleep-night-date">${dayLabel}</span>
       <span class="sleep-night-time">${esc(entry.time)}</span>
       <span class="sleep-night-dur">${durLabel}</span>
+      ${wakeCell}
       <span class="sleep-night-badge ${badgeClass}">${badgeText}</span>
     </div>`;
   }).join('');

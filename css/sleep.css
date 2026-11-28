@@ -33,3 +33,8 @@
   .sleep-chart-bars, .sleep-trend-bars { gap: 4px; }
   .sleep-chart-bar, .sleep-trend-bar-pair { width: 100%; }
 }
+.sleep-night-wake { flex: 0 0 auto; font-size: 11px; font-weight: 700; }
+.sleep-night-wake.ok { color: var(--success); }
+.sleep-night-wake.grace { color: #ff9f6a; }
+.sleep-night-wake.missed { color: var(--danger); }
+.sleep-night-wake.none { color: var(--muted); font-weight: 400; }

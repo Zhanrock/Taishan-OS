@@ -143,7 +143,7 @@ function renderStreaks() {
     }
     let graceBadge = '', durationLine = '';
     if (h.id === 'wake' && state.sleepLog) {
-      const gl = state.sleepLog.graceLevel, dur = sleepDuration(state.sleepLog.time);
+      const gl = state.sleepLog.graceLevel, dur = sleepDuration(state.sleepLog.time, state.sleepLog.date);
       if (gl === 'late')  graceBadge = `<span class="sleep-badge late-night">\uD83C\uDF19 LATE NIGHT</span><br>`;
       if (gl === 'grace') graceBadge = `<span class="sleep-badge grace-day">\u26A0 GRACE DAY</span><br>`;
       if (dur) durationLine = `<div class="sleep-duration">\uD83D\uDCA4 ${dur}</div>`;

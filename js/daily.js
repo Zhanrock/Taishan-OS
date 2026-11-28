@@ -418,10 +418,16 @@ function deepWorkFreeIntervals(timedBlocks) {
     return [s, e];
   }).sort((a, b) => a[0] - b[0]);
 
+  // Nothing is placed before the day starts: a deep window that opens before
+  // the morning anchor ends (e.g. the wake target moved later) is cut to it.
+  const anchors = timedBlocks.filter(d => d.tags && d.tags.includes('anchor') && d.time)
+    .sort((a, b) => daySortKey(a.time) - daySortKey(b.time));
+  const dayStart = anchors.length > 1 ? daySortKey(anchors[0].endTime || anchors[0].time) : -Infinity;
+
   const free = [];
   blocks.forEach((b, i) => {
     if (b.type !== 'deep') return;
-    const start = daySortKey(b.time);
+    const start = Math.max(daySortKey(b.time), dayStart);
     const end = blocks[i + 1] ? daySortKey(blocks[i + 1].time) : start + 120;
     let cursor = start;
     for (const [s, e] of busy) {
@@ -468,9 +474,27 @@ function placeTaskBlocks(taskCands, selected, alreadyPlanned = 0) {
   return placed;
 }
 
+// With a wake target set (habits row `wakeTarget`), the two anchor domains
+// follow it instead of their fixed time_slot: the morning anchor sits at
+// today's wake target, the night anchor 30 min before tonight's lights-out.
+// Without one, the time_slots stand as before.
+function anchorTimesFromWakeTarget(domains) {
+  if (!(state.wakeTarget || []).length) return domains;
+  const anchors = domains.filter(d => d.tags && d.tags.includes('anchor') && d.time)
+    .sort((a, b) => daySortKey(a.time) - daySortKey(b.time));
+  if (anchors.length < 2) return domains;
+  const morning = anchors[0], night = anchors[anchors.length - 1];
+  const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toLocaleDateString('en-CA'); })();
+  const times = {
+    [morning.id]: wakeTargetFor(today()),
+    [night.id]: minToHHMM(hhmmToMin(lightsOutFor(tomorrow)) - NIGHT_REMINDER_LEAD_MINS),
+  };
+  return domains.map(d => times[d.id] ? { ...d, time: times[d.id] } : d);
+}
+
 function generateDailyPlan(lastDoneMap, urgencyMap, deadlineCandidates) {
   const MAX_STUDY = 3, MAX_WORK = 3;
-  const allDomains = activeDomains().map(d => ({
+  const allDomains = anchorTimesFromWakeTarget(activeDomains()).map(d => ({
     ...d, endTime: addMinutesToTime(d.time, d.duration),
     score: scoreDomain(d, lastDoneMap[d.id] || null, urgencyMap[d.id] ?? null)
   }));

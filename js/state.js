@@ -38,21 +38,3 @@ function notify(title, body, color='var(--accent3)') {
   n.classList.add('show');
   setTimeout(() => n.classList.remove('show'), 3500);
 }
-
-function sleepGraceLevel(timeStr) {
-  if (!timeStr) return null;
-  const [h, m] = timeStr.split(':').map(Number);
-  if (h >= 18) return 'ok';
-  if (h < 2 || (h === 2 && m === 0)) return 'late';
-  if (h < 8) return 'grace';
-  return 'ok';
-}
-function sleepDuration(sleepTimeStr) {
-  if (!sleepTimeStr) return null;
-  const [sh, sm] = sleepTimeStr.split(':').map(Number);
-  const wakeMinutes = 8*60, sleepMinutes = sh*60+sm;
-  const diff = sh >= 18 ? (24*60 - sleepMinutes) + wakeMinutes : wakeMinutes - sleepMinutes;
-  if (diff <= 0 || diff > 16*60) return null;
-  const hours = Math.floor(diff/60), minutes = diff%60;
-  return minutes > 0 ? `~${hours}h ${minutes}m sleep` : `~${hours}h sleep`;
-}

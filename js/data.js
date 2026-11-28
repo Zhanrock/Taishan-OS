@@ -9,6 +9,9 @@ async function loadAllData() {
       state.wakeLog = null; // a row from an earlier day must not count as today's
       // nightProtocolItems must load before nightChecks below, since the nightChecks
       // reset builds its keys from the (possibly custom) item list.
+      // Wake target and history load first: sleep grading and durations read them.
+      state.wakeTarget = []; state.wakeHistory = [];
+      habits.filter(row => row.habit_id === 'wakeTarget' || row.habit_id === 'wakeHistory').forEach(loadMinimumDayRow);
       const npRow = habits.find(row => row.habit_id === 'nightProtocolItems');
       if (npRow) loadNightProtocolItemsFromRow(npRow);
       habits.forEach(row => {
@@ -27,7 +30,7 @@ async function loadAllData() {
           try {
             const sl = JSON.parse(row.last_checked);
             if (sl && (sl.date === today() || sl.date === localYesterday())) {
-              sl.graceLevel = sleepGraceLevel(sl.time);
+              sl.graceLevel = sleepGraceLevel(sl.time, sl.date);
               state.sleepLog = sl;
             }
           } catch(e) {}
@@ -54,6 +57,7 @@ async function loadAllData() {
   state.prevPhase = state.phase;
   computePhase();
   renderAll();
+  scheduleNightNotification(); // needs the wake target, so after load
 }
 async function seedDefaultTasks() {
   const rows = DEFAULT_TASKS.map(t => ({ user_id: currentUser.id, name: t.name, category: t.category, due: t.due || null, priority: t.priority, note: t.note, done: false, created_on: today() }));

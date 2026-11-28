@@ -499,27 +499,40 @@ function renderTomorrowBriefing() {
   el.style.display = 'block';
   el.innerHTML = `
     <div class="briefing-header">\uD83C\uDF05 TOMORROW — ${tomorrowLabel}</div>
+    <div class="briefing-row"><span class="briefing-icon">\u23F0</span><span class="briefing-text"><b>Wake ${wakeTargetFor(tomorrow)}</b> \u00B7 lights-out tonight ${lightsOutFor(tomorrow)}</span></div>
     ${firstBlock ? `<div class="briefing-row"><span class="briefing-icon">\u23F0</span><span class="briefing-text"><b>${firstBlock.time}</b> ${firstBlock.label}</span></div>` : ''}
     ${topTask   ? `<div class="briefing-row"><span class="briefing-icon">\uD83D\uDD34</span><span class="briefing-text"><b>Top task:</b> ${topTask.name}</span></div>` : ''}
     ${tomorrowEvents.map(e => `<div class="briefing-row"><span class="briefing-icon">\uD83D\uDCC5</span><span class="briefing-text">${e.time ? e.time+' ' : ''}${e.title}</span></div>`).join('')}
   `;
 }
 
-// ── 11:30PM BROWSER NOTIFICATION ──
+// ── NIGHT PROTOCOL BROWSER NOTIFICATION ──
+// 30 min before lights-out (wake target - 8h; 23:30 with the default 08:00).
+const NIGHT_REMINDER_LEAD_MINS = 30;
+function nextNightReminder(now = new Date()) {
+  // Lights-out for the night ending on wakeDate can fall on the evening before
+  // it or in its small hours, so check today's and tomorrow's mornings.
+  const cands = [0, 1].map(offset => {
+    const wake = new Date(now); wake.setHours(0, 0, 0, 0); wake.setDate(wake.getDate() + offset);
+    const wakeDate = wake.toLocaleDateString('en-CA');
+    const mins = hhmmToMin(wakeTargetFor(wakeDate)) - SLEEP_NEED_MINS - NIGHT_REMINDER_LEAD_MINS;
+    return new Date(wake.getTime() + mins * 60000);
+  }).filter(d => d > now).sort((a, b) => a - b);
+  return cands[0] || null;
+}
+let _nightReminderTimer = null;
 function scheduleNightNotification() {
-  if (Notification.permission !== 'granted') return;
-  const now = new Date();
-  const target = new Date();
-  target.setHours(23, 30, 0, 0);
-  // If already past 23:30 today, skip
-  if (now >= target) return;
-  const msUntil = target - now;
-  setTimeout(() => {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const at = nextNightReminder();
+  if (!at || at - new Date() > 20 * 3600000) return;
+  clearTimeout(_nightReminderTimer);
+  const label = minToHHMM(at.getHours() * 60 + at.getMinutes());
+  _nightReminderTimer = setTimeout(() => {
     new Notification('TAISHAN OS — Night Protocol', {
-      body: '\uD83C\uDF19 11:30pm. Phone across the room. Start your night protocol.',
+      body: '🌙 ' + label + '. Lights-out in ' + NIGHT_REMINDER_LEAD_MINS + ' min. Phone across the room. Start your night protocol.',
       icon: '/favicon.ico'
     });
-  }, msUntil);
+  }, at - new Date());
 }
 
 // ── MORNING CARD ──
@@ -556,29 +569,38 @@ function renderMorningCard() {
 // ── SLEEP LOG ──
 async function logSleep() {
   const timeVal = document.getElementById('sleepTimeInput').value;
-  if (!timeVal) { notify('\u26A0 Sleep Log', 'Please enter a time', 'var(--accent2)'); return; }
-  const grace = sleepGraceLevel(timeVal), logData = { date:today(), time:timeVal, graceLevel:grace };
+  if (!timeVal) { notify('⚠ Sleep Log', 'Please enter a time', 'var(--accent2)'); return; }
+  const t = today(), entry = buildSleepHistoryEntry(t, timeVal);
+  const grace = entry.graceLevel, logData = { date:t, time:timeVal, graceLevel:grace };
+  const lo = lightsOutFor(sleepWakeDate(t, timeVal));
   state.sleepLog = logData;
-  upsertSleepHistoryEntry({ date:today(), time:timeVal, graceLevel:grace, durationMinutes:sleepDurationMinutes(timeVal) });
+  upsertSleepHistoryEntry(entry);
   setSyncStatus('syncing');
-  await db.from('habits').upsert({ user_id:currentUser.id, habit_id:'sleepLog', count:today(), last_checked:JSON.stringify(logData), history:[] }, { onConflict:'user_id,habit_id' });
+  await db.from('habits').upsert({ user_id:currentUser.id, habit_id:'sleepLog', count:t, last_checked:JSON.stringify(logData), history:[] }, { onConflict:'user_id,habit_id' });
   setSyncStatus('synced');
   await persistSleepHistory();
-  const statusEl=document.getElementById('sleepLogStatus'), dur=sleepDuration(timeVal);
-  if (grace==='ok')    { statusEl.className='sleep-log-status ok';    statusEl.textContent='\u2713 Logged '+timeVal+(dur?' \u00B7 '+dur:'')+' \u2014 clean streak tomorrow.'; notify('\uD83D\uDCA4 Sleep logged','Before midnight \u2014 full streak preserved.','var(--success)'); }
-  else if (grace==='late') { statusEl.className='sleep-log-status late'; statusEl.textContent='\uD83C\uDF19 LATE NIGHT \u2014 '+timeVal+(dur?' \u00B7 '+dur:'')+'. Streak counts, badge shown.'; notify('\uD83D\uDCA4 LATE NIGHT logged',timeVal+' \u2014 streak preserved, yellow badge.','var(--accent4)'); }
-  else { statusEl.className='sleep-log-status grace'; statusEl.textContent='\u26A0 GRACE DAY \u2014 '+timeVal+(dur?' \u00B7 '+dur:'')+'. Streak preserved, badge shown.'; notify('\uD83D\uDCA4 GRACE DAY logged',timeVal+' \u2014 streak preserved, orange badge.','#ff9f6a'); }
+  renderSleepLogStatus();
+  if (grace==='ok')        notify('💤 Sleep logged', 'Before lights-out (' + lo + ') — clean night.', 'var(--success)');
+  else if (grace==='late') notify('💤 LATE NIGHT logged', timeVal + ' — within 2h of lights-out (' + lo + '), yellow badge.', 'var(--accent4)');
+  else                     notify('💤 GRACE DAY logged', timeVal + ' — over 2h past lights-out (' + lo + '), orange badge.', '#ff9f6a');
   renderStreaks();
   if (document.getElementById('panel-sleep')) renderSleepAnalytics();
 }
 function renderSleepLogStatus() {
   const statusEl=document.getElementById('sleepLogStatus'), inputEl=document.getElementById('sleepTimeInput');
+  const legendEl=document.getElementById('sleepGraceLegend');
+  if (legendEl) {
+    // Tonight's lights-out: before 18:00 "tonight" ends this morning only if it's still small hours.
+    const h = new Date().getHours(), wakeDate = h < 4 ? today() : sleepWakeDate(today(), '23:00');
+    const lo = lightsOutFor(wakeDate), late = minToHHMM(hhmmToMin(lo) + SLEEP_LATE_MINS);
+    legendEl.innerHTML = `Wake ${wakeTargetFor(wakeDate)} → lights-out <b>${lo}</b>. &#128994; Before ${lo} &rarr; clean &nbsp;|&nbsp; &#128993; ${lo}&ndash;${late} &rarr; LATE NIGHT &nbsp;|&nbsp; &#128308; After ${late} &rarr; GRACE DAY`;
+  }
   if (!statusEl) return;
   if (state.sleepLog) {
-    const {time, graceLevel, date} = state.sleepLog, dur = sleepDuration(time), label = date===today()?'today':'yesterday';
+    const {time, graceLevel, date} = state.sleepLog, dur = sleepDuration(time, date), label = date===today()?'today':'yesterday';
     inputEl.value = time;
-    if (graceLevel==='ok')   { statusEl.className='sleep-log-status ok';    statusEl.textContent='\u2713 Logged '+time+' ('+label+')'+(dur?' \u00B7 '+dur:'')+' \u2014 clean.'; }
-    else if (graceLevel==='late') { statusEl.className='sleep-log-status late'; statusEl.textContent='\uD83C\uDF19 LATE NIGHT \u2014 '+time+' ('+label+')'+(dur?' \u00B7 '+dur:'')+'.'; }
-    else { statusEl.className='sleep-log-status grace'; statusEl.textContent='\u26A0 GRACE DAY \u2014 '+time+' ('+label+')'+(dur?' \u00B7 '+dur:''); }
+    if (graceLevel==='ok')   { statusEl.className='sleep-log-status ok';    statusEl.textContent='✓ Logged '+time+' ('+label+')'+(dur?' · '+dur:'')+' — clean.'; }
+    else if (graceLevel==='late') { statusEl.className='sleep-log-status late'; statusEl.textContent='🌙 LATE NIGHT — '+time+' ('+label+')'+(dur?' · '+dur:'')+'.'; }
+    else { statusEl.className='sleep-log-status grace'; statusEl.textContent='⚠ GRACE DAY — '+time+' ('+label+')'+(dur?' · '+dur:''); }
   } else { statusEl.className='sleep-log-status'; statusEl.textContent='No sleep logged yet tonight.'; }
 }

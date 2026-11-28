@@ -2,7 +2,7 @@
 
 > *Your personal operating system. Cloud-synced. Algorithm-driven. Built for a life with too much going on.*
 
-**v2.9.38** · [Live →](https://zhanrock.github.io/Taishan-OS/)
+**v2.9.39** · [Live →](https://zhanrock.github.io/Taishan-OS/)
 
 ---
 
@@ -89,7 +89,9 @@ All tables use Supabase Row Level Security — users can only access their own d
 --   weightLog   [{date, kg}]
 -- minimumDay is streak-shaped like the habits: count = streak, history =
 -- every date the minimum day (wake in grace, 3 meals, 1 work block, trained)
--- was met.
+-- was met. sleepHistory entries are {date, time, graceLevel, durationMinutes,
+-- wakeTime?}: graceLevel is against lights-out (wake target - 8h), and
+-- durationMinutes is to wakeTime once that morning's wake is logged.
 habits (user_id, habit_id, count, last_checked, history)
 
 -- Assignment / project tasks
@@ -394,6 +396,7 @@ create policy "Users own their data" on finance_sync_state for all using (auth.u
 
 | Version | What changed |
 |---|---|
+| v2.9.39 | Sleep and everything else that assumed an 08:00 wake now follows the wake log and wake target. Sleep duration runs to the logged wake time for that morning (estimated to the wake target, marked `~`, until it's logged), and logging a wake writes the real `durationMinutes` and a `wakeTime` into that night's `sleepHistory` entry. Bedtime grades are measured against lights-out = wake target − 8h (clean before it, LATE NIGHT within 2h, GRACE after), which with the default 08:00 target is exactly the old fixed 00:00 / 02:00 bands; the Schedule tab legend shows tonight's numbers. Sleep tab: each night shows the wake that ended it, durations use real wake times, and a Woke On Time card (on-time mornings of 7, average wake, target). The Night Protocol notification fires 30 min before lights-out instead of a fixed 23:30, and is rescheduled once data loads. The tomorrow briefing shows tomorrow's wake target and tonight's lights-out. Day generator: with a `wakeTarget` row, the morning anchor domain sits at the wake target and the night anchor 30 min before lights-out, and no task block is placed before the morning anchor ends. Removed stale duplicate copies of the sleep functions in `state.js` and `sleep.js` that the live ones in `sleep.js` / `schedule.js` shadowed. |
 | v2.9.38 | Minimum day. The Wake Up card is now a wake log: one tap stamps the current time, and the time can be corrected for late logging (`habits` rows `wakeLog` and `wakeHistory`). On time and grace are measured against a per-user wake target that moves on dated steps (`wakeTarget`, default 08:00, editable from the card); a log inside grace checks in the Wake Up streak, and a correction outside grace takes it back. Morning Routine opens at the target (or earlier once wake is logged) and closes at the end of grace, replacing the fixed 8–9 window. A Minimum Day card on Streaks: 4 dots computed from stored data (woke in grace; breakfast, lunch and dinner logged; a work or study daily task, a task-sourced block, a non-personal task completed today, or Deep Work checked in; a health-category domain done today, a health daily task, or Exercise checked in), a streak (`minimumDay`) and the last 7 days. One-tap Breakfast / Lunch / Dinner / optional Snack buttons with editable times (`mealLog`). A Sunday weigh-in (`weightLog`) showing the change since the last one. No new tables or columns. |
 | v2.9.37 | `BEFORE UPDATE` trigger `tasks_stamp_close_times` on `tasks`: `done` false→true stamps `completed_at` (if null, and not when the task is being failed), true→false clears it; `failed` false→true stamps `failed_at` and clears `completed_at`, true→false clears `failed_at`. Writes that only flip the booleans, including raw SQL from outside the app, can no longer skip the stamps. No app code change. |
 | v2.9.36 | Tasks tab: a summary panel (this week's done / failed / overdue / due-next-7 counts, 8-week completion rate, open tasks by category, the 5 oldest overdue with done / FAIL / +1 week actions), also shown at the top of Weekly Review. Filter chips that combine: time range (overdue, today, this week, next 7 days, this month, this semester, custom), category, priority, status, remembered per user. Semester dates are a per-user setting (`habits` row `semesters`). New columns `tasks.completed_at` and `tasks.failed_at`, set on tick/fail and cleared on reopen. Task names and notes are now HTML-escaped. Day generator: task ranking is now priority, then overdue, then due date, and blocks spread across deep windows, with a 4th only when a deep window would otherwise get none. |

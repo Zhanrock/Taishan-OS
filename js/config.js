@@ -3,7 +3,7 @@ const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFz
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
 const HABITS = [
-  { id:'wake',     label:'Wake Up',        emoji:'\u23F0', color:'#ffd36a', unlockPhase:1, tip:'Hit 8:00am. Every day.' },
+  { id:'wake',     label:'Wake Up',        emoji:'\u23F0', color:'#ffd36a', unlockPhase:1, tip:'Log the time you get up.' },
   { id:'morning',  label:'Morning Routine', emoji:'\uD83C\uDF05', color:'#7c6aff', unlockPhase:1, tip:'Walk, water, one task.' },
   { id:'deepWork', label:'Deep Work',       emoji:'\uD83D\uDD2C', color:'#ff6a6a', unlockPhase:2, tip:'2+ hours focused, no phone.' },
   { id:'noScroll', label:'No Late Scroll',  emoji:'\uD83D\uDCF5', color:'#6affd4', unlockPhase:2, tip:'Phone away by midnight.' },

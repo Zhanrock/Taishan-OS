@@ -60,7 +60,7 @@
 <div class="app" id="main-app">
   <div class="header">
     <div class="header-left">
-      <div class="logo">&#9654; TAISHAN OS v2.9.38 CLOUD</div>
+      <div class="logo">&#9654; TAISHAN OS v2.9.39 CLOUD</div>
       <div class="greeting">Good <span id="timeGreet">morning</span>, <span id="userName">there</span></div>
       <div class="date-line" id="dateDisplay">&#8212;</div>
       <div class="sync-label"><span class="sync-dot" id="syncDot"></span><span id="syncLabel">&#8212;</span></div>
@@ -334,8 +334,8 @@
     </div>
     <div class="sleep-log-box">
       <div class="small-section-label" style="margin-bottom:6px;">&#128564; Sleep Log</div>
-      <div style="font-size:12px;color:var(--muted);font-family:var(--mono);margin-bottom:4px">Log what time you went to sleep. Affects your Wake Up streak grace rule.</div>
-      <div style="font-size:10px;color:var(--muted);font-family:var(--mono);margin-bottom:2px">&#128994; Before 00:00 &rarr; full streak &nbsp;|&nbsp; &#128993; 00:00&ndash;02:00 &rarr; LATE NIGHT &nbsp;|&nbsp; &#128308; After 02:00 &rarr; GRACE DAY</div>
+      <div style="font-size:12px;color:var(--muted);font-family:var(--mono);margin-bottom:4px">Log what time you went to sleep. Graded against lights-out: your wake target minus 8h. Duration uses your logged wake time.</div>
+      <div id="sleepGraceLegend" style="font-size:10px;color:var(--muted);font-family:var(--mono);margin-bottom:2px"></div>
       <div class="sleep-log-row">
         <div style="display:flex;flex-direction:column;gap:4px">
           <label style="font-size:10px;color:var(--muted);font-family:var(--mono)">SLEEP TIME (24h HH:MM)</label>
@@ -346,7 +346,7 @@
       <div class="sleep-log-status" id="sleepLogStatus"></div>
     </div>
     <div id="notifPermBox" style="display:none;margin-top:16px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px;font-family:var(--mono);font-size:11px;color:var(--muted)">
-      &#128276; Enable browser notifications to get an 11:30pm Night Protocol reminder.
+      &#128276; Enable browser notifications to get a Night Protocol reminder 30 min before lights-out.
       <button onclick="requestNotifPermission()" style="margin-left:10px;background:var(--accent);border:none;border-radius:6px;padding:5px 12px;color:#fff;font-family:var(--mono);font-size:10px;cursor:pointer">ENABLE</button>
     </div>
   </div>
@@ -539,7 +539,7 @@ function requestNotifPermission() {
   Notification.requestPermission().then(perm => {
     document.getElementById('notifPermBox').style.display = 'none';
     if (perm === 'granted') {
-      notify('\uD83D\uDD14 Notifications enabled', '11:30pm protocol reminder is set.', 'var(--success)');
+      notify('\uD83D\uDD14 Notifications enabled', 'Night Protocol reminder set for 30 min before lights-out.', 'var(--success)');
       scheduleNightNotification();
     }
   });
