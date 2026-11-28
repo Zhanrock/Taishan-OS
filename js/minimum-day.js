@@ -200,7 +200,10 @@ function minimumDayChecks(date = today()) {
   const meals = mealsFor(date);
   const mealCount = MEALS.filter(m => m.required && normHHMM(meals[m.id])).length;
   const daily = (state.dailyTasks || []).filter(t => t.date === date && t.done);
-  const work = daily.some(t => t.cat === 'work' || t.cat === 'study' || t.source_type === 'task')
+  // A task block's cat comes from its task's category (module/research ->
+  // study, project/hackathon/career -> work, personal -> personal), so this
+  // excludes personal tasks the same way the Tasks-tab check below does.
+  const work = daily.some(t => t.cat === 'work' || t.cat === 'study')
     || (state.tasks || []).some(t => t.done && !t.failed && t.category !== 'personal' && localDateOf(t.completedAt) === date)
     || state.streaks.deepWork.history.includes(date);
   const healthIds = (typeof LIFE_DOMAINS !== 'undefined' ? LIFE_DOMAINS : []).filter(d => d.cat === 'health').map(d => d.id);
